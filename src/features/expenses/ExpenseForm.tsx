@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Account, accounts, documents, expenses } from '../../api/endpoints'
+import { Account, accounts, expenses } from '../../api/endpoints'
 import { BranchSelect } from '../../components/BranchSelect'
 import { PartySelect } from '../../components/PartySelect'
 import { TaxHint, TaxSelect, useTaxRates } from '../../components/TaxSelect'
@@ -8,6 +8,7 @@ import { Button, Card, ErrorBox, Input, Label, PageHeader, Select } from '../../
 import { money, todayDubai } from '../../lib/format'
 import { checkReceipts } from '../../lib/receiptFiles'
 import { useSubmit } from '../../lib/useSubmit'
+import { EditNotice, useEditDoc } from '../../lib/useEditDoc'
 import { useToast } from '../../lib/toast'
 
 
@@ -32,6 +33,15 @@ export function ExpenseForm() {
   const [customer, setCustomer] = useState('')
   const [fileError, setFileError] = useState<string | null>(null)
   useEffect(() => { accounts.list().then(setAccts) }, [])
+  const edit = useEditDoc('expenses')
+  useEffect(() => {
+    const d = edit.doc
+    if (!d) return
+    setDate(d.date); setCategory(String(d.expense_account)); setPaidThrough(String(d.paid_through)); setVendor(d.vendor ? String(d.vendor) : '')
+    setInclusive(!!d.amount_includes_tax); setAmount(String(d.amount_includes_tax ? d.total : d.subtotal)); setTaxRate(String(Number(d.tax_rate)))
+    setReference(d.reference ?? ''); setNarration(d.narration ?? ''); setBranch(d.branch ? String(d.branch) : '')
+    setBillable(!!d.is_billable); setCustomer(d.customer ? String(d.customer) : '')
+  }, [edit.doc])
 
   const amt = Number(amount || 0)
   const rate = Number(taxRate || 0)
@@ -48,7 +58,7 @@ export function ExpenseForm() {
 
   const { submit, busy, error } = useSubmit(
     (idempotency_key) =>
-      documents('expenses').create({
+      edit.save({
         date, idempotency_key, amount, tax_rate: taxRate || '0', amount_includes_tax: inclusive, reference, narration,
         expense_account: Number(category), paid_through: Number(paidThrough), vendor: vendor ? Number(vendor) : null,
         branch: branch ? Number(branch) : null, is_billable: billable, customer: billable && customer ? Number(customer) : null,
@@ -60,14 +70,15 @@ export function ExpenseForm() {
           nav('/expenses'); return
         }
       }
-      toast.success(doc.status === 'pending' ? `${doc.number} saved and waiting for approval` : `${doc.number} recorded`)
+      toast.success(edit.id ? edit.done(doc) : doc.status === 'pending' ? `${doc.number} saved and waiting for approval` : `${doc.number} recorded`)
       nav('/expenses')
     },
   )
 
   return (
     <form className="max-w-3xl space-y-4" onSubmit={(e) => { e.preventDefault(); submit() }}>
-      <PageHeader title="New expense" subtitle="Money spent that has no supplier bill: fuel, rent, bank fees, small purchases" />
+      <PageHeader title={edit.id ? `Edit ${edit.doc?.number ?? ''}` : 'New expense'} subtitle="Money spent that has no supplier bill: fuel, rent, bank fees, small purchases" />
+      <EditNotice edit={edit} />
       <ErrorBox error={error} />
       <Card className="grid gap-3 sm:grid-cols-2">
         <Label text="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Label>
@@ -108,7 +119,7 @@ export function ExpenseForm() {
         <span>Before tax {money(sub)}</span><span>Tax {money(tax)}</span><span className="font-semibold">Total {money(total)}</span>
       </Card>
       <div className="flex gap-2">
-        <Button disabled={busy || !category || !paidThrough || !(amt > 0) || (billable && !customer)}>{busy ? 'Saving…' : 'Record expense'}</Button>
+        <Button disabled={busy || !edit.ready || !category || !paidThrough || !(amt > 0) || (billable && !customer)}>{busy ? 'Saving…' : edit.id ? 'Save changes' : 'Record expense'}</Button>
         <Button type="button" variant="ghost" onClick={() => nav('/expenses')}>Cancel</Button>
       </div>
     </form>

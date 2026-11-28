@@ -1,4 +1,6 @@
 import { FormEvent, useState } from 'react'
+import { api } from '../../api/client'
+import { AuditList, AuditRow } from '../../components/EditHistory'
 import { Invitation, InviteResult, Member, Perms, team } from '../../api/endpoints'
 import { Icon } from '../../components/icons'
 import { Badge, Button, Card, CardTitle, Drawer, Dropdown, EmptyState, ErrorBox, Input, KpiCard, Label, Modal, PageHeader, Spinner } from '../../components/ui'
@@ -113,6 +115,8 @@ export function UsersPage() {
         </Card>
       )}
 
+      {canManage && (org?.role === 'owner' || org?.role === 'admin') && <EditLog version={v} />}
+
       {inviting && catalog.data && (
         <InviteModal catalog={catalog.data} myRole={org?.role ?? ''} myPerms={myPerms} onClose={() => setInviting(false)}
           onDone={(r) => { setInviting(false); reload(); if (r.kind === 'member') toast.success(`${r.member.username} added`); else setLink(r) }} />
@@ -123,6 +127,18 @@ export function UsersPage() {
       )}
       {link && link.kind === 'invitation' && <LinkModal r={link} onClose={() => setLink(null)} />}
     </div>
+  )
+}
+
+function EditLog({ version }: { version: number }) {
+  const { org } = useAuth()
+  const log = useFetch(() => api<AuditRow[]>('/audit/'), [org?.id, version])
+  return (
+    <Card className="mt-5 !rounded-3xl !p-5">
+      <CardTitle icon="clock" title="Recent edits" />
+      <ErrorBox error={log.error} />
+      {log.data && !log.data.length ? <EmptyState title="No edits yet" text="Every edit is listed here with who made it and what changed." /> : <div className="max-h-96 overflow-y-auto"><AuditList rows={log.data ?? []} showRecord /></div>}
+    </Card>
   )
 }
 
@@ -140,14 +156,39 @@ function RolePicker({ value, onChange, myRole }: { value: string; onChange(v: st
   )
 }
 
+/** Add or remove "edit" on every module the person can view. Void, Post, Delete and Manage are never touched. */
+function withEdit(catalog: import('../../api/endpoints').PermCatalog, base: Perms, on: boolean, limit?: Perms): Perms {
+  return Object.fromEntries(catalog.modules.map((m) => {
+    const set = new Set(base[m.key] ?? [])
+    if (!on) set.delete('edit')
+    else if (set.has('view') && m.actions.includes('edit') && (!limit || limit[m.key]?.includes('edit'))) set.add('edit')
+    return [m.key, catalog.actions.filter((a) => set.has(a))]
+  }))
+}
+const hasEdit = (p: Perms) => Object.values(p).some((a) => a.includes('edit'))
+
 /** Role preset or custom permission editor. `custom` null = use the preset. */
 function AccessEditor({ catalog, role, setRole, custom, setCustom, myRole, myPerms }: {
   catalog: import('../../api/endpoints').PermCatalog; role: string; setRole(r: string): void; custom: Perms | null; setCustom(p: Perms | null): void; myRole: string; myPerms: Perms
 }) {
   const preset = catalog.presets[role] ?? {}
+  const limit = myRole === 'owner' ? undefined : myPerms
+  const editOn = hasEdit(custom ?? preset)
+  const pickRole = (r: string) => {
+    setRole(r)
+    if (r === 'owner') setCustom(null)
+    else if (custom !== null) setCustom(withEdit(catalog, catalog.presets[r] ?? {}, editOn, limit)) // keep the edit choice
+  }
   return (
     <div className="space-y-4">
-      <div><div className="mb-2 text-sm font-semibold text-slate-700">Role</div><RolePicker value={role} onChange={(r) => { setRole(r); if (r === 'owner') setCustom(null) }} myRole={myRole} /></div>
+      <div><div className="mb-2 text-sm font-semibold text-slate-700">Role</div><RolePicker value={role} onChange={pickRole} myRole={myRole} /></div>
+      {role === 'owner' ? <p className="rounded-2xl bg-indigo-50 p-3 text-sm text-indigo-900">Owners always have full access, including editing.</p> : (
+        <label className="flex cursor-pointer items-start gap-3 rounded-2xl p-3 ring-1 ring-indigo-200">
+          <input type="checkbox" className="mt-0.5 h-5 w-5 accent-indigo-600" checked={editOn} onChange={(e) => setCustom(withEdit(catalog, custom ?? preset, e.target.checked, limit))} />
+          <span><span className="block text-sm font-semibold text-slate-900">Give edit access</span>
+            <span className="block text-xs text-slate-500">Lets this person edit records in the modules they can see, including correcting posted ones. This box changes only Edit. Void, Delete, Approve and Manage come from the role or the grid below, where you can fine-tune each module.</span></span>
+        </label>
+      )}
       {role !== 'owner' && (
         <div>
           <label className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
@@ -169,7 +210,8 @@ function InviteModal({ catalog, myRole, myPerms, onClose, onDone }: {
 }) {
   const [email, setEmail] = useState('')
   const [role, setRole] = useState('accountant')
-  const [custom, setCustom] = useState<Perms | null>(null)
+  // New people start without edit access: it is only granted when the box is ticked.
+  const [custom, setCustom] = useState<Perms | null>(() => withEdit(catalog, catalog.presets.accountant, false, myRole === 'owner' ? undefined : myPerms))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const submit = async (e: FormEvent) => {

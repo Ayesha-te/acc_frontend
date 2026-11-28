@@ -1,8 +1,10 @@
-import { FormEvent, useMemo, useState } from 'react'
+import { useEffect, FormEvent, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Item, Location, documents, resource } from '../../api/endpoints'
 import { Badge, Button, Card, EmptyState, ErrorBox, Input, Label, Modal, PageHeader, Select, Spinner } from '../../components/ui'
 import { todayDubai } from '../../lib/format'
+import { EditNotice, useEditDoc } from '../../lib/useEditDoc'
+import { EditModal } from '../../components/EditModal'
 import { useToast } from '../../lib/toast'
 import { useFetch } from '../../lib/useFetch'
 import { useSubmit } from '../../lib/useSubmit'
@@ -15,7 +17,10 @@ const qty = (v: string | number) => Number(v).toLocaleString(undefined, { maximu
 
 export function ItemsPage() {
   const { org } = useAuth()
-  const canWrite = useCan()('inventory', 'create')
+  const can = useCan()
+  const canWrite = can('inventory', 'create')
+  const canEdit = can('inventory', 'edit')
+  const [editing, setEditing] = useState<Item | null>(null)
   const toast = useToast()
   const [adding, setAdding] = useState(false)
   const [f, setF] = useState({ sku: '', name: '', kind: 'raw_material', unit: 'kg' })
@@ -50,7 +55,7 @@ export function ItemsPage() {
                 <td className="px-4 py-3 font-mono text-xs">{it.sku}</td><td className="px-4 py-3 font-medium">{it.name}</td>
                 <td className="px-4 py-3">{kindLabel(it.kind)}</td><td className="px-4 py-3">{it.unit}</td>
                 <td className="px-4 py-3"><Badge value={it.is_active ? 'posted' : 'void'} tone={it.is_active ? 'posted' : 'void'} /></td>
-                <td className="px-4 py-3 text-right">{canWrite && <Button variant="subtle" onClick={() => toggle(it)}>{it.is_active ? 'Deactivate' : 'Activate'}</Button>}</td>
+                <td className="px-4 py-3 text-right">{canEdit && <><Button variant="subtle" onClick={() => setEditing(it)}>Edit</Button><Button variant="subtle" onClick={() => toggle(it)}>{it.is_active ? 'Deactivate' : 'Activate'}</Button></>}</td>
               </tr>
             ))}
           </tbody>
@@ -58,6 +63,10 @@ export function ItemsPage() {
         {loading && !data && <Spinner />}
         {data && !data.length && <EmptyState title="No items yet" text="Add the raw materials you buy and the products you make, then record opening stock." action={canWrite && <Button onClick={() => setAdding(true)}>+ Add item</Button>} />}
       </Card>
+      {editing && <EditModal title={`Edit ${editing.name}`} record={editing} onClose={() => setEditing(null)}
+        onSave={async (patch) => { await items.update(editing.id, patch); toast.success('Item updated'); reload() }}
+        fields={[{ key: 'name', label: 'Name', required: true }, { key: 'sku', label: 'SKU / code', required: true }, { key: 'unit', label: 'Unit', required: true },
+          { key: 'kind', label: 'Type', type: 'select', options: [['raw_material', 'Raw material'], ['finished_good', 'Finished good']], hint: 'Locked once the item has stock movements' }]} />}
       {adding && (
         <Modal title="New item" onClose={() => setAdding(false)}>
           <form className="space-y-3" onSubmit={add}>
@@ -180,6 +189,13 @@ export function ProductionForm() {
   const [date, setDate] = useState(todayDubai())
   const [note, setNote] = useState('')
   const [inputs, setInputs] = useState<Row[]>([{ item: '', quantity: '' }])
+  const edit = useEditDoc('inventory/production')
+  useEffect(() => {
+    const d = edit.doc
+    if (!d) return
+    setOut(String(d.item)); setOutQty(String(Number(d.quantity))); setDate(d.date); setNote(d.note ?? '')
+    setInputs(d.inputs.map((r: any) => ({ item: String(r.item), quantity: String(Number(r.quantity)) })))
+  }, [edit.doc])
   const raw = all.data?.filter((i) => i.kind === 'raw_material') ?? []
   const finished = all.data?.filter((i) => i.kind === 'finished_good') ?? []
   const onHand = useMemo(() => {
@@ -190,18 +206,19 @@ export function ProductionForm() {
   const short = inputs.some((r) => r.item && Number(r.quantity) > (onHand[r.item] ?? 0))
 
   const { submit, busy, error } = useSubmit(
-    (idempotency_key) => resource('inventory/production').create({
-      date, note, item: Number(out), quantity: outQty, idempotency_key,
+    (idempotency_key) => edit.save({
+      date, note, location: edit.doc?.location, item: Number(out), quantity: outQty, idempotency_key,
       inputs: inputs.filter((r) => r.item).map((r) => ({ item: Number(r.item), quantity: r.quantity })),
     }),
-    (doc: any) => { toast.success(`${doc.number} recorded`); nav('/inventory/production') },
+    (doc: any) => { toast.success(edit.id ? edit.done(doc) : `${doc.number} recorded`); nav('/inventory/production') },
   )
   const set = (i: number, p: Partial<Row>) => setInputs(inputs.map((r, j) => (j === i ? { ...r, ...p } : r)))
   const used = new Set(inputs.map((r) => r.item))
 
   return (
     <form className="max-w-3xl space-y-4" onSubmit={(e) => { e.preventDefault(); submit() }}>
-      <PageHeader title="New production run" subtitle="Record the raw materials used and the finished goods made" />
+      <PageHeader title={edit.id ? `Edit ${edit.doc?.number ?? ''}` : 'New production run'} subtitle="Record the raw materials used and the finished goods made" />
+      <EditNotice edit={edit} />
       <ErrorBox error={error} />
       <Card className="space-y-3">
         <h2 className="font-semibold">1. What did you make?</h2>
@@ -238,7 +255,7 @@ export function ProductionForm() {
       </Card>
       <Label text="Note (optional)"><Input value={note} onChange={(e) => setNote(e.target.value)} /></Label>
       {short && <p role="alert" className="text-sm text-red-600">One or more raw materials exceed what is in stock; the system will refuse this run.</p>}
-      <div className="flex gap-2"><Button disabled={busy}>{busy ? 'Saving…' : 'Record production'}</Button><Button type="button" variant="ghost" onClick={() => nav('/inventory/production')}>Cancel</Button></div>
+      <div className="flex gap-2"><Button disabled={busy || !edit.ready}>{busy ? 'Saving…' : edit.id ? 'Save changes' : 'Record production'}</Button><Button type="button" variant="ghost" onClick={() => nav('/inventory/production')}>Cancel</Button></div>
     </form>
   )
 }

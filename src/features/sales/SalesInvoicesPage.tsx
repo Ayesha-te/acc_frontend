@@ -54,6 +54,7 @@ export function SalesInvoicesPage() {
   const can = useCan()
   const canWrite = can('sales_invoices', 'create')
   const canVoid = can('sales_invoices', 'void')
+  const canEdit = can('sales_invoices', 'edit')
   const canReceive = can('receipts', 'create')
   const canExport = can('sales_invoices', 'export')
   const cur = org?.base_currency ?? ''
@@ -353,6 +354,7 @@ export function SalesInvoicesPage() {
                           <Dropdown label={`Actions for ${r.number}`} trigger={<Icon name="dots" size={20} strokeWidth={3} />} items={[
                             { label: 'View details', icon: 'eye', onClick: () => setOpen(r) },
                             { label: 'View PDF', icon: 'file', onClick: () => viewPdf(r) },
+                            { label: 'Edit', icon: 'quote', onClick: () => navigate(`/sales/new?edit=${r.id}`), hidden: !canEdit || r.status !== 'posted' },
                             { label: 'Receive payment', icon: 'receipt', onClick: () => navigate('/receipts/new'), hidden: !canReceive || st === 'paid' || r.status !== 'posted' },
                             { label: 'Void', icon: 'ban', danger: true, onClick: () => voidRow(r), hidden: !canVoid || r.status !== 'posted' },
                           ]} />

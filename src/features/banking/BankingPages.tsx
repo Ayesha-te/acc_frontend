@@ -6,6 +6,8 @@ import { money } from '../../lib/format'
 import { useFetch } from '../../lib/useFetch'
 import { useToast } from '../../lib/toast'
 import { useAuth } from '../auth/AuthContext'
+import { useCan } from '../auth/AuthContext'
+import { EditModal } from '../../components/EditModal'
 
 const tone = (s: string) => (s === 'reconciled' || s === 'matched' ? 'posted' : s === 'partial' ? 'draft' : s === 'unmatched' ? 'void' : undefined)
 
@@ -233,6 +235,8 @@ export function BankRulesPage() {
   const { org } = useAuth()
   const toast = useToast()
   const list = useFetch(() => bankRules.list(), [org?.id])
+  const canEdit = useCan()('banking', 'edit')
+  const [editing, setEditing] = useState<BankRuleRow | null>(null)
   const [cats, setCats] = useState<Account[]>([])
   const [f, setF] = useState({ name: '', contains: '', direction: 'any', category: '', tax_rate: '0', priority: '100' })
   const [error, setError] = useState<string | null>(null)
@@ -263,10 +267,16 @@ export function BankRulesPage() {
           <tbody>{list.data.map((r) => (
             <tr key={r.id} className={`border-b last:border-0 ${r.is_active ? '' : 'text-slate-400'}`}>
               <td className="px-4 py-2">{r.name}</td><td>{r.contains}</td><td>{r.direction}</td><td>{r.category_name}</td><td>{r.tax_rate}</td><td>{r.priority}</td>
-              <td className="pr-4 text-right"><button type="button" className="text-indigo-600 underline" onClick={() => toggle(r)}>{r.is_active ? 'Disable' : 'Enable'}</button></td>
+              <td className="whitespace-nowrap pr-4 text-right">{canEdit && <><button type="button" className="mr-3 text-indigo-600 underline" onClick={() => setEditing(r)}>Edit</button><button type="button" className="text-indigo-600 underline" onClick={() => toggle(r)}>{r.is_active ? 'Disable' : 'Enable'}</button></>}</td>
             </tr>))}</tbody>
         </table></Card>
       )}
+      {editing && <EditModal title={`Edit ${editing.name}`} record={editing} onClose={() => setEditing(null)}
+        onSave={async (patch) => { await bankRules.update(editing.id, { ...patch, category: Number(patch.category), priority: Number(patch.priority) }); list.reload() }}
+        fields={[{ key: 'name', label: 'Name', required: true }, { key: 'contains', label: 'Description contains', required: true },
+          { key: 'direction', label: 'Applies to', type: 'select', options: [['any', 'Money in or out'], ['out', 'Money out'], ['in', 'Money in']] },
+          { key: 'category', label: 'Category', type: 'select', options: cats.map((a) => [a.id, `${a.code} ${a.name}`]) },
+          { key: 'tax_rate', label: 'VAT rate %', type: 'number' }, { key: 'priority', label: 'Priority', type: 'number' }]} />}
     </div>
   )
 }

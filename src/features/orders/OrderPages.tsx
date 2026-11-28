@@ -28,7 +28,9 @@ export function OrdersPage({ kind }: { kind: OrderKind }) {
   const m = META[kind]
   const { org } = useAuth()
   const toast = useToast()
-  const canWrite = useCan()(({ quote: 'quotes', order: 'sales_orders', purchase: 'purchase_orders' } as Record<string, string>)[kind], 'create')
+  const can = useCan()
+  const canEdit = can(({ quote: 'quotes', order: 'sales_orders', purchase: 'purchase_orders' } as Record<string, string>)[kind], 'edit')
+  const canWrite = can(({ quote: 'quotes', order: 'sales_orders', purchase: 'purchase_orders' } as Record<string, string>)[kind], 'create')
   const [status, setStatus] = useState('')
   const [search, setSearch] = useState('')
   const list = useFetch(() => orders(kind).page({ page_size: 50, search, status, ...(kind === 'purchase' ? {} : { kind }) }), [org?.id, kind, status, search])
@@ -91,7 +93,7 @@ export function OrdersPage({ kind }: { kind: OrderKind }) {
                   <td><Badge value={r.status} />{(r.invoices ?? []).map((v: any) => <span key={v.id} className="ml-2 text-xs text-slate-500">{v.number}</span>)}</td>
                   <td className="space-x-1 px-4 py-3 text-right whitespace-nowrap">
                     {canWrite && live && (<>
-                      {!r.items.some((i: any) => Number(i.invoiced_qty) > 0) && <Link to={`${m.base}/${r.id}/edit`}><Button variant="subtle">Edit</Button></Link>}
+                      {canEdit && !r.items.some((i: any) => Number(i.invoiced_qty) > 0) && <Link to={`${m.base}/${r.id}/edit`}><Button variant="subtle">Edit</Button></Link>}
                       {kind === 'quote' && r.status === 'open' && <Button variant="subtle" onClick={() => act(r.id, 'accept', undefined, 'Accepted')}>Accept</Button>}
                       {kind === 'quote' && <Button variant="subtle" onClick={() => act(r.id, 'decline', undefined, 'Declined')}>Decline</Button>}
                       {kind === 'quote' && <Button variant="subtle" onClick={() => convert(r, 'order')}>To sales order</Button>}

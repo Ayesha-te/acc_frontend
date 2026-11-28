@@ -8,6 +8,7 @@ import { Badge, Button, Card, EmptyState, ErrorBox, Input, Label, PageHeader, Se
 import { money, todayDubai } from '../../lib/format'
 import { useFetch } from '../../lib/useFetch'
 import { useSubmit } from '../../lib/useSubmit'
+import { EditModal } from '../../components/EditModal'
 import { useToast } from '../../lib/toast'
 import { useAuth, useCan } from '../auth/AuthContext'
 
@@ -16,7 +17,10 @@ const profiles = resource('recurring')
 export function RecurringPage() {
   const { org } = useAuth()
   const toast = useToast()
-  const canWrite = useCan()('sales_invoices', 'create')
+  const can = useCan()
+  const canWrite = can('sales_invoices', 'create')
+  const canEdit = can('sales_invoices', 'edit')
+  const [editing, setEditing] = useState<any>(null)
   const list = useFetch(() => profiles.page({ page_size: 100 }), [org?.id])
   const [error, setError] = useState<string | null>(null)
   const act = async (id: number, action: string, msg: string) => {
@@ -43,13 +47,17 @@ export function RecurringPage() {
                 <td>{p.side === 'sales' ? 'Invoice' : 'Bill'}</td><td>{p.party_name}</td>
                 <td>every {p.interval} {p.frequency}</td><td>{p.next_date ?? 'finished'}</td><td>{p.generated}</td>
                 <td><Badge value={p.is_active ? 'active' : 'paused'} tone={p.is_active ? 'posted' : undefined} /></td>
-                <td className="space-x-1 px-4 py-3 text-right whitespace-nowrap">{canWrite && (<>
+                <td className="space-x-1 px-4 py-3 text-right whitespace-nowrap">{canEdit && <Button variant="subtle" onClick={() => setEditing(p)}>Edit</Button>}{canWrite && (<>
                   <Button variant="subtle" onClick={() => act(p.id, 'run-now', '')}>Run now</Button>
                   {p.is_active ? <Button variant="subtle" onClick={() => act(p.id, 'pause', 'Paused')}>Pause</Button> : <Button variant="subtle" onClick={() => act(p.id, 'resume', 'Resumed')}>Resume</Button>}
                 </>)}</td>
               </tr>))}</tbody>
           </table>)}
       </Card>
+      {editing && <EditModal title={`Edit ${editing.name}`} record={editing} onClose={() => setEditing(null)}
+        onSave={async (patch) => { await profiles.update(editing.id, { ...patch, due_days: Number(patch.due_days) }); toast.success('Profile updated'); list.reload() }}
+        fields={[{ key: 'name', label: 'Profile name', required: true }, { key: 'end_date', label: 'End date', type: 'date' }, { key: 'due_days', label: 'Payment terms (days)', type: 'number' },
+          { key: 'narration', label: 'Narration' }, { key: 'items', label: 'Lines (apply to documents created from now on)', type: 'lines' }]} />}
     </div>
   )
 }
@@ -108,7 +116,10 @@ const expenseProfiles = resource('recurring-expenses')
 export function RecurringExpensesPage() {
   const { org } = useAuth()
   const toast = useToast()
-  const canWrite = useCan()('expenses', 'create')
+  const can = useCan()
+  const canWrite = can('expenses', 'create')
+  const canEdit = can('expenses', 'edit')
+  const [editing, setEditing] = useState<any>(null)
   const list = useFetch(() => expenseProfiles.page({ page_size: 100 }), [org?.id])
   const [error, setError] = useState<string | null>(null)
   const act = async (id: number, action: string, msg: string) => {
@@ -135,13 +146,17 @@ export function RecurringExpensesPage() {
                 <td>{p.expense_account_name}</td><td>{p.paid_through_name}</td><td className="text-right tabular-nums">{money(p.amount)}</td>
                 <td>every {p.interval} {p.frequency}</td><td>{p.next_date ?? 'finished'}</td><td>{p.generated}</td>
                 <td><Badge value={p.is_active ? 'active' : 'paused'} tone={p.is_active ? 'posted' : undefined} /></td>
-                <td className="space-x-1 px-4 py-3 text-right whitespace-nowrap">{canWrite && (<>
+                <td className="space-x-1 px-4 py-3 text-right whitespace-nowrap">{canEdit && <Button variant="subtle" onClick={() => setEditing(p)}>Edit</Button>}{canWrite && (<>
                   <Button variant="subtle" onClick={() => act(p.id, 'run-now', '')}>Run now</Button>
                   {p.is_active ? <Button variant="subtle" onClick={() => act(p.id, 'pause', 'Paused')}>Pause</Button> : <Button variant="subtle" onClick={() => act(p.id, 'resume', 'Resumed')}>Resume</Button>}
                 </>)}</td>
               </tr>))}</tbody>
           </table>)}
       </Card>
+      {editing && <EditModal title={`Edit ${editing.name}`} record={editing} onClose={() => setEditing(null)}
+        onSave={async (patch) => { await expenseProfiles.update(editing.id, patch); toast.success('Profile updated'); list.reload() }}
+        fields={[{ key: 'name', label: 'Profile name', required: true }, { key: 'amount', label: 'Amount', type: 'number', required: true }, { key: 'tax_rate', label: 'Tax %', type: 'number' },
+          { key: 'amount_includes_tax', label: 'Amount includes tax', type: 'checkbox' }, { key: 'end_date', label: 'End date', type: 'date' }, { key: 'reference', label: 'Reference' }, { key: 'narration', label: 'Narration' }]} />}
     </div>
   )
 }

@@ -55,7 +55,7 @@ export default function App() {
   if (!authed) return <LoginPage />
   if (!ready) return <div className="p-8 text-slate-500">Loading…</div>
   /** canWrite / canVoid props for a register of one permission module */
-  const p = (m: string, createAction = 'create') => ({ canWrite: can(m, createAction), canVoid: can(m, 'void') })
+  const p = (m: string, createAction = 'create') => ({ canWrite: can(m, createAction), canVoid: can(m, 'void'), canEdit: can(m, 'edit') })
   // Keyed by organization so no page keeps data from another organization after a switch.
   const k = org?.id
   return (

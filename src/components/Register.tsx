@@ -20,6 +20,8 @@ type RegisterProps = {
   canWrite: boolean
   /** Defaults to canWrite. */
   canVoid?: boolean
+  /** Shows Edit on posted / pending rows; opens the create form in edit mode. */
+  canEdit?: boolean
   /** Hide the date filters for registers that have no date. */
   noDates?: boolean
 }
@@ -35,7 +37,7 @@ export function Register(props: RegisterProps) {
   return <RegisterView key={`${props.path}?${JSON.stringify(props.extraQuery ?? {})}`} {...props} />
 }
 
-function RegisterView({ title, subtitle, path, columns, createTo, createLabel = 'New', extraQuery, canWrite, canVoid = canWrite, noDates }: RegisterProps) {
+function RegisterView({ title, subtitle, path, columns, createTo, createLabel = 'New', extraQuery, canWrite, canVoid = canWrite, canEdit, noDates }: RegisterProps) {
   const toast = useToast()
   const [rows, setRows] = useState<any[]>([])
   const [count, setCount] = useState(0)
@@ -103,7 +105,8 @@ function RegisterView({ title, subtitle, path, columns, createTo, createLabel = 
                       {c.render ? c.render(r) : c.key === 'status' ? <Badge value={r.status} icon /> : r[c.key]}
                     </td>
                   ))}
-                  <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                  <td className="whitespace-nowrap px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                    {canEdit && createTo && (r.status === 'posted' || r.status === 'pending') && <Link to={`${createTo}?edit=${r.id}`} className="mr-1 rounded-lg px-2.5 py-1 text-sm font-semibold text-indigo-700 hover:bg-indigo-50">Edit</Link>}
                     {canVoid && r.status === 'posted' && <Button variant="subtle" className="!px-2.5 !py-1" onClick={() => voidRow(r)}>Void</Button>}
                   </td>
                 </tr>

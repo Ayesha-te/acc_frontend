@@ -4,6 +4,7 @@ import { Item, documents, resource } from '../../api/endpoints'
 import { DetailDrawer } from '../../components/DetailDrawer'
 import { Badge, Button, Card, EmptyState, ErrorBox, Input, Label, Modal, PageHeader, Select, Spinner } from '../../components/ui'
 import { todayDubai } from '../../lib/format'
+import { EditModal } from '../../components/EditModal'
 import { useToast } from '../../lib/toast'
 import { useFetch } from '../../lib/useFetch'
 import { useSubmit } from '../../lib/useSubmit'
@@ -18,7 +19,10 @@ const nowLocal = () => `${todayDubai()}T${new Intl.DateTimeFormat('en-GB', { tim
 
 export function VehiclesPage() {
   const { org } = useAuth()
-  const canWrite = useCan()('inventory', 'create')
+  const can = useCan()
+  const canWrite = can('inventory', 'create')
+  const canEdit = can('inventory', 'edit')
+  const [editing, setEditing] = useState<Vehicle | null>(null)
   const toast = useToast()
   const [adding, setAdding] = useState(false)
   const [f, setF] = useState({ name: '', plate_number: '', driver_name: '' })
@@ -42,7 +46,7 @@ export function VehiclesPage() {
               <tr key={v.id} className="border-t border-slate-100">
                 <td className="px-4 py-3 font-medium">{v.name}</td><td className="px-4 py-3">{v.plate_number || '—'}</td><td className="px-4 py-3">{v.driver_name || '—'}</td>
                 <td className="px-4 py-3"><Badge value={v.is_active ? 'active' : 'inactive'} tone={v.is_active ? 'posted' : 'void'} /></td>
-                <td className="px-4 py-3 text-right">{canWrite && <Button variant="subtle" onClick={() => toggle(v)}>{v.is_active ? 'Deactivate' : 'Activate'}</Button>}</td>
+                <td className="px-4 py-3 text-right">{canEdit && <><Button variant="subtle" onClick={() => setEditing(v)}>Edit</Button><Button variant="subtle" onClick={() => toggle(v)}>{v.is_active ? 'Deactivate' : 'Activate'}</Button></>}</td>
               </tr>
             ))}
           </tbody>
@@ -50,6 +54,9 @@ export function VehiclesPage() {
         {loading && !data && <Spinner />}
         {data && !data.length && <EmptyState title="No vehicles yet" text="Add a van to start loading stock onto it." action={canWrite && <Button onClick={() => setAdding(true)}>+ Add vehicle</Button>} />}
       </Card>
+      {editing && <EditModal title={`Edit ${editing.name}`} record={editing} onClose={() => setEditing(null)}
+        onSave={async (patch) => { await vehicles.update(editing.id, patch); toast.success('Vehicle updated'); reload() }}
+        fields={[{ key: 'name', label: 'Vehicle name', required: true }, { key: 'plate_number', label: 'Plate number' }, { key: 'driver_name', label: 'Driver / assigned person' }]} />}
       {adding && (
         <Modal title="New vehicle" onClose={() => setAdding(false)}>
           <form className="space-y-3" onSubmit={add}>

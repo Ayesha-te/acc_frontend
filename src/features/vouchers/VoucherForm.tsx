@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Account, accounts, documents } from '../../api/endpoints'
+import { Account, accounts } from '../../api/endpoints'
 import { BranchSelect } from '../../components/BranchSelect'
 import { PartySelect } from '../../components/PartySelect'
 import { Button, Card, ErrorBox, Input, Label, PageHeader, Select } from '../../components/ui'
 import { money, todayDubai } from '../../lib/format'
 import { useSubmit } from '../../lib/useSubmit'
+import { EditNotice, useEditDoc } from '../../lib/useEditDoc'
 import { useToast } from '../../lib/toast'
 
 type Line = { account: string; party: string; debit: string; credit: string; description: string }
@@ -22,6 +23,19 @@ export function VoucherForm({ type }: { type: 'general' | 'journal' | 'contra' |
   const [lines, setLines] = useState<Line[]>([blank(), blank()])
   useEffect(() => { accounts.list().then((a) => setAccts(type === 'contra' ? a.filter((x) => x.is_cash_bank) : type === 'opening' ? a.filter((x) => x.type !== 'income' && x.type !== 'expense') : a)) }, [type])
 
+  const edit = useEditDoc('vouchers')
+  useEffect(() => {
+    const d = edit.doc
+    if (!d) return
+    // The Opening Balance Offset line is added by the server, so it is not re-entered.
+    accounts.list().then((all) => {
+      const offset = all.find((a) => a.system_code === 'OPENING_OFFSET')?.id
+      setDate(d.date); setNarration(d.narration ?? ''); setBranch(d.branch ? String(d.branch) : '')
+      setLines(d.lines.filter((l: any) => !(type === 'opening' && l.account === offset)).map((l: any) => ({
+        account: String(l.account), party: l.party ? String(l.party) : '', debit: Number(l.debit) ? String(l.debit) : '', credit: Number(l.credit) ? String(l.credit) : '', description: l.description ?? '' })))
+    })
+  }, [edit.doc, type])
+
   const set = (i: number, patch: Partial<Line>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)))
   const dr = lines.reduce((s, l) => s + Number(l.debit || 0), 0)
   const cr = lines.reduce((s, l) => s + Number(l.credit || 0), 0)
@@ -33,17 +47,18 @@ export function VoucherForm({ type }: { type: 'general' | 'journal' | 'contra' |
 
   const { submit, busy, error } = useSubmit(
     (idempotency_key) =>
-      documents('vouchers').create({
+      edit.save({
         type, date, narration, idempotency_key, branch: branch ? Number(branch) : null,
         lines: lines.filter((l) => l.account).map((l) => ({ account: Number(l.account), party: partyKind(l) && l.party ? Number(l.party) : null, debit: l.debit || '0', credit: l.credit || '0', description: l.description })),
       }),
-    (doc: any) => { toast.success(`${doc.number} posted`); nav(`/vouchers/${type}`) },
+    (doc: any) => { toast.success(edit.id ? edit.done(doc) : `${doc.number} posted`); nav(`/vouchers/${type}`) },
   )
 
   return (
     <form className="max-w-4xl space-y-4" onSubmit={(e) => { e.preventDefault(); submit() }}>
-      <PageHeader title={`New ${type} voucher`} subtitle={{ journal: 'For standard adjustments and journal entries', general: 'For transactions that have no dedicated screen', contra: 'Move money between cash and bank accounts', opening: 'Balances brought forward from your old books. Any difference is posted to Opening Balance Offset.' }[type]} />
+      <PageHeader title={edit.id ? `Edit ${edit.doc?.number ?? ''}` : `New ${type} voucher`} subtitle={{ journal: 'For standard adjustments and journal entries', general: 'For transactions that have no dedicated screen', contra: 'Move money between cash and bank accounts', opening: 'Balances brought forward from your old books. Any difference is posted to Opening Balance Offset.' }[type]} />
       <ErrorBox error={error} />
+      <EditNotice edit={edit} />
       <Card className="grid gap-3 sm:grid-cols-3">
         <Label text="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Label>
         <BranchSelect value={branch} onChange={setBranch} />
@@ -68,7 +83,7 @@ export function VoucherForm({ type }: { type: 'general' | 'journal' | 'contra' |
         </div>
       </Card>
       <div className="flex gap-2">
-        <Button disabled={busy || !balanced || missingParty}>{busy ? 'Saving…' : 'Post'}</Button>
+        <Button disabled={busy || !edit.ready || !balanced || missingParty}>{busy ? 'Saving…' : edit.id ? 'Save changes' : 'Post'}</Button>
         <Button type="button" variant="ghost" onClick={() => nav(`/vouchers/${type}`)}>Cancel</Button>
       </div>
     </form>

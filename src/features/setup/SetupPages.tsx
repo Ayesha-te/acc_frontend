@@ -5,6 +5,7 @@ import { DocumentActions } from '../../components/DocumentActions'
 import { Badge, Button, Card, EmptyState, ErrorBox, Input, Label, Modal, PageHeader, Select, Spinner } from '../../components/ui'
 import { accountTree } from '../../lib/accountTree'
 import { useDebounced } from '../../lib/useDebounced'
+import { EditModal } from '../../components/EditModal'
 import { useToast } from '../../lib/toast'
 import { isReopening } from '../../lib/receiptFiles'
 import { useFetch } from '../../lib/useFetch'
@@ -33,7 +34,9 @@ function StatementModal({ party, onClose }: { party: any; onClose(): void }) {
 
 export function PartiesPage() {
   const { org } = useAuth()
-  const canWrite = useCan()('contacts', 'create')
+  const can = useCan()
+  const canWrite = can('contacts', 'create')
+  const [editing, setEditing] = useState<any>(null)
   const toast = useToast()
   const [adding, setAdding] = useState(false)
   const [statementFor, setStatementFor] = useState<any>(null)
@@ -67,13 +70,18 @@ export function PartiesPage() {
           <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Type</th><th className="px-4 py-3">Contact</th><th /></tr></thead>
           <tbody>
             {data?.results.map((p: any) => (
-              <tr key={p.id} className="border-t border-slate-100"><td className="px-4 py-3 font-medium">{p.name}</td><td className="px-4 py-3">{kindLabel[p.kind]}</td><td className="px-4 py-3 text-slate-500">{[p.email, p.phone].filter(Boolean).join(' · ') || '—'}</td><td className="px-4 py-3 text-right"><Button variant="subtle" onClick={() => setStatementFor(p)}>Statement</Button></td></tr>
+              <tr key={p.id} className="border-t border-slate-100"><td className="px-4 py-3 font-medium">{p.name}</td><td className="px-4 py-3">{kindLabel[p.kind]}</td><td className="px-4 py-3 text-slate-500">{[p.email, p.phone].filter(Boolean).join(' · ') || '—'}</td><td className="whitespace-nowrap px-4 py-3 text-right">{can('contacts', 'edit') && <Button variant="subtle" onClick={() => setEditing(p)}>Edit</Button>}<Button variant="subtle" onClick={() => setStatementFor(p)}>Statement</Button></td></tr>
             ))}
           </tbody>
         </table>
         {loading && !data && <Spinner />}
         {data && !data.results.length && <EmptyState title="No one here yet" text="Add your first customer or supplier." action={canWrite && <Button onClick={() => setAdding(true)}>+ Add</Button>} />}
       </Card>
+      {editing && <EditModal title={`Edit ${editing.name}`} record={editing} onClose={() => setEditing(null)}
+        onSave={async (patch) => { await resource('parties').update(editing.id, patch); toast.success('Saved'); reload() }}
+        fields={[{ key: 'name', label: 'Name', required: true }, { key: 'kind', label: 'Type', type: 'select', options: [['customer', 'Customer'], ['supplier', 'Supplier'], ['both', 'Both']] },
+          { key: 'email', label: 'Email', type: 'email' }, { key: 'phone', label: 'Phone' }, { key: 'address', label: 'Address' }, { key: 'tax_number', label: 'Tax number' },
+          { key: 'is_active', label: 'Active', type: 'checkbox' }]} />}
       {statementFor && <StatementModal party={statementFor} onClose={() => setStatementFor(null)} />}
       {adding && (
         <Modal title="New customer or supplier" onClose={() => setAdding(false)}>
@@ -178,7 +186,7 @@ export function AccountsPage() {
                     <td className="w-24 px-4 py-2 text-slate-500">{a.code}</td>
                     <td className="px-4 py-2" style={{ paddingLeft: 16 + depth * 20 }}>{depth > 0 && <span className="mr-1 text-slate-300">└</span>}{a.name}{a.is_active === false && ' (inactive)'}</td>
                     <td className="px-4 py-2 text-right">{a.is_cash_bank && <Badge value="cash / bank" tone="loaded" />}</td>
-                    <td className="w-20 px-4 py-2 text-right">{canWrite && <button className="text-xs text-brand-700 underline" onClick={() => { setFormError(null); setEditing(a) }}>Edit</button>}</td>
+                    <td className="w-20 px-4 py-2 text-right">{can('chart_of_accounts', 'edit') && <button className="text-xs text-brand-700 underline" onClick={() => { setFormError(null); setEditing(a) }}>Edit</button>}</td>
                   </tr>
                 ))}
               </tbody></table>
@@ -221,6 +229,7 @@ export function AccountsPage() {
 
 export function OrganizationsPage() {
   const { orgs: list, refreshOrgs, selectOrg } = useAuth()
+  const [editing, setEditing] = useState<any>(null)
   const toast = useToast()
   const [name, setName] = useState('')
   const [currency, setCurrency] = useState('AED')
@@ -243,9 +252,12 @@ export function OrganizationsPage() {
       <Card className="p-0">
         <ul>{list.map((o) => (
           <li key={o.id} className="flex items-center justify-between border-t border-slate-100 px-4 py-3 first:border-t-0">
-            <span className="font-medium">{o.name}</span><span className="flex items-center gap-3 text-sm text-slate-500">{o.role}<Button variant="subtle" onClick={() => selectOrg(o.id)}>Open</Button></span>
+            <span className="font-medium">{o.name}</span><span className="flex items-center gap-3 text-sm text-slate-500">{o.role}{(o.role === 'owner' || o.permissions?.settings?.includes('manage')) && <Button variant="subtle" onClick={() => setEditing(o)}>Edit</Button>}<Button variant="subtle" onClick={() => selectOrg(o.id)}>Open</Button></span>
           </li>
         ))}</ul>
+        {editing && <EditModal title={`Edit ${editing.name}`} record={editing} onClose={() => setEditing(null)}
+          onSave={async (patch) => { await resource('organizations').update(editing.id, patch); await refreshOrgs(); toast.success('Organization updated') }}
+          fields={[{ key: 'name', label: 'Name', required: true }, { key: 'legal_name', label: 'Legal name' }]} />}
         {!list.length && <EmptyState title="No organizations yet" text="Create your first one above to unlock the rest of the app." />}
       </Card>
     </div>
@@ -254,7 +266,10 @@ export function OrganizationsPage() {
 
 export function TaxRatesPage() {
   const { org } = useAuth()
-  const canWrite = useCan()('settings', 'create')
+  const can = useCan()
+  const canWrite = can('settings', 'create')
+  const canEdit = can('settings', 'edit')
+  const [editing, setEditing] = useState<TaxRate | null>(null)
   const toast = useToast()
   const rates = resource<TaxRate>('tax-rates')
   const { data, loading, error: loadError, reload } = useFetch(() => rates.list(), [org?.id])
@@ -279,9 +294,9 @@ export function TaxRatesPage() {
             {data?.map((r) => (
               <tr key={r.id} className="border-t border-slate-100">
                 <td className="px-4 py-3 font-medium">{r.name}</td><td className="px-4 py-3 text-right tabular-nums">{Number(r.rate)}%</td>
-                <td className="px-4 py-3">{r.is_default ? <Badge value="default" tone="loaded" /> : canWrite && <Button variant="subtle" onClick={() => patch(r, { is_default: true })}>Make default</Button>}</td>
+                <td className="px-4 py-3">{r.is_default ? <Badge value="default" tone="loaded" /> : canEdit && <Button variant="subtle" onClick={() => patch(r, { is_default: true })}>Make default</Button>}</td>
                 <td className="px-4 py-3"><Badge value={r.is_active ? 'active' : 'inactive'} tone={r.is_active ? 'posted' : 'void'} /></td>
-                <td className="px-4 py-3 text-right">{canWrite && <Button variant="subtle" onClick={() => patch(r, { is_active: !r.is_active })}>{r.is_active ? 'Deactivate' : 'Activate'}</Button>}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right">{canEdit && <><Button variant="subtle" onClick={() => setEditing(r)}>Edit</Button><Button variant="subtle" onClick={() => patch(r, { is_active: !r.is_active })}>{r.is_active ? 'Deactivate' : 'Activate'}</Button></>}</td>
               </tr>
             ))}
           </tbody>
@@ -289,6 +304,9 @@ export function TaxRatesPage() {
         {loading && !data && <Spinner />}
         {data && !data.length && <EmptyState title="No tax rates yet" text="Add the rate(s) that apply to your sales and purchases." action={canWrite && <Button onClick={() => setAdding(true)}>+ Add rate</Button>} />}
       </Card>
+      {editing && <EditModal title={`Edit ${editing.name}`} record={editing} onClose={() => setEditing(null)}
+        onSave={async (body) => { await rates.update(editing.id, body); toast.success('Tax rate updated'); reload() }}
+        fields={[{ key: 'name', label: 'Name', required: true }, { key: 'rate', label: 'Rate (%)', type: 'number', required: true, hint: 'Posted documents keep the rate they were posted with.' }]} />}
       {adding && (
         <Modal title="New tax rate" onClose={() => setAdding(false)}>
           <form className="space-y-3" onSubmit={add}>
@@ -307,6 +325,7 @@ export function TaxRatesPage() {
 export function BranchesPage() {
   const { org } = useAuth()
   const canWrite = useCan()('settings', 'manage')
+  const [editing, setEditing] = useState<any>(null)
   const toast = useToast()
   const branches = resource<any>('branches')
   const { data, loading, error: loadError, reload } = useFetch(() => branches.list(), [org?.id])
@@ -335,11 +354,15 @@ export function BranchesPage() {
           <li key={b.id} className="flex items-center justify-between border-t border-slate-100 px-4 py-3 first:border-t-0">
             <span><span className="font-medium">{b.name}</span> {b.code && <span className="text-slate-500">({b.code})</span>}</span>
             <span className="flex items-center gap-2"><Badge value={b.is_active ? 'active' : 'inactive'} tone={b.is_active ? 'posted' : 'void'} />
+              {canWrite && <Button variant="subtle" onClick={() => setEditing(b)}>Edit</Button>}
               {canWrite && <Button variant="subtle" onClick={async () => { try { await branches.update(b.id, { is_active: !b.is_active }); reload() } catch (e: any) { toast.error(e.message) } }}>{b.is_active ? 'Deactivate' : 'Activate'}</Button>}</span>
           </li>
         ))}</ul>
         {data && !data.length && <EmptyState title="No branches" text="You can work without branches. Add one only if you need to separate activity by location." />}
       </Card>
+      {editing && <EditModal title={`Edit ${editing.name}`} record={editing} onClose={() => setEditing(null)}
+        onSave={async (patch) => { await branches.update(editing.id, patch); toast.success('Branch updated'); reload() }}
+        fields={[{ key: 'name', label: 'Branch name', required: true }, { key: 'code', label: 'Code' }]} />}
       {canWrite && data && data.length > 0 && <BranchAccessCard branches={data.filter((b: any) => b.is_active)} />}
     </div>
   )

@@ -2,6 +2,7 @@ import { documents } from '../api/endpoints'
 import { money } from '../lib/format'
 import { useFetch } from '../lib/useFetch'
 import { DocumentActions } from './DocumentActions'
+import { EditHistory } from './EditHistory'
 import { ApprovalPanel } from './ApprovalPanel'
 import { ExpenseReceipts } from './ExpenseReceipts'
 import { RefundPanel } from './RefundPanel'
@@ -9,6 +10,7 @@ import { Badge, Drawer, ErrorBox, Spinner } from './ui'
 
 const PDF_PATHS = new Set(['sales/invoices', 'purchases/invoices'])
 const APPROVAL_PATHS = new Set(['expenses', 'purchases/invoices'])
+const HISTORY_PATHS = new Set(['sales/invoices', 'purchases/invoices', 'receipts', 'payments', 'expenses', 'vouchers', 'inventory/production'])
 
 const HIDE = new Set(['rejection_reason', 'id', 'party', 'cash_account', 'counter_account', 'branch', 'original', 'item', 'location', 'vehicle', 'account', 'invoice', 'income_account'])
 const isMoney = (k: string) => /(^|_)(total|subtotal|tax|net|gross|amount|allocated|unapplied|debit|credit|price|tax_total)$/.test(k)
@@ -45,6 +47,7 @@ export function DetailDrawer({ path, id, title, onClose }: { path: string; id: n
           </dl>
           {path === 'expenses' && <ExpenseReceipts id={id} />}
           {PDF_PATHS.has(path) && data.kind === 'invoice' && data.status === 'posted' && <RefundPanel path={path} id={id} />}
+          {HISTORY_PATHS.has(path) && <EditHistory path={path} id={id} />}
           {tables.map(([name, rows]) => {
             const cols = Object.keys((rows as any[])[0]).filter((k) => !HIDE.has(k))
             return (

@@ -7,6 +7,7 @@ import { Button, Card, ErrorBox, Input, Label, PageHeader, Select } from '../../
 import { BranchSelect } from '../../components/BranchSelect'
 import { PartySelect } from '../../components/PartySelect'
 import { TaxHint, TaxSelect, useTaxRates } from '../../components/TaxSelect'
+import { EditNotice, useEditDoc } from '../../lib/useEditDoc'
 import { useToast } from '../../lib/toast'
 import { money, todayDubai } from '../../lib/format'
 import { useSubmit } from '../../lib/useSubmit'
@@ -43,6 +44,18 @@ export function InvoiceForm({ path, partyKind, kind, backTo, title }: {
   const [original, setOriginal] = useState('')
   const [branch, setBranch] = useState('')
   const [narration, setNarration] = useState('')
+  const [dueDate, setDueDate] = useState('')
+  const edit = useEditDoc(path)
+  useEffect(() => {
+    const d = edit.doc
+    if (!d) return
+    setParty(String(d.party)); setDate(d.date); setDueDate(d.due_date ?? ''); setNarration(d.narration ?? '')
+    setBranch(d.branch ? String(d.branch) : ''); setOriginal(d.original ? String(d.original) : '')
+    setItems(d.items.map((l: any) => ({
+      description: l.description ?? '', quantity: String(Number(l.quantity)), unit_price: String(Number(l.unit_price)), tax_rate: String(Number(l.tax_rate)),
+      item: l.item ? String(l.item) : undefined, income_account: withAccount ? String(l.income_account ?? defaultIncome) : '',
+    })))
+  }, [edit.doc]) // eslint-disable-line react-hooks/exhaustive-deps
   const [items, setItems] = useState<Item[]>([blank(withAccount ? defaultIncome : '')])
   useEffect(() => {
     if (!withAccount) return
@@ -74,7 +87,7 @@ export function InvoiceForm({ path, partyKind, kind, backTo, title }: {
 
   // Returns pick the original from the selected party's posted invoices (the server still validates the limit).
   useEffect(() => {
-    setOriginal('')
+    setOriginal(edit.doc && String(edit.doc.party) === party ? String(edit.doc.original ?? '') : '')
     setInvoices([])
     if (kind !== 'return' || !party) return
     let live = true
@@ -83,7 +96,7 @@ export function InvoiceForm({ path, partyKind, kind, backTo, title }: {
       .then((r) => live && setInvoices(r.results))
       .finally(() => live && setLoadingInvoices(false))
     return () => { live = false }
-  }, [kind, party, path])
+  }, [kind, party, path, edit.doc])
 
   const set = (i: number, patch: Partial<Item>) => setItems(items.map((it, j) => (j === i ? { ...it, ...patch } : it)))
   const net = items.reduce((s, it) => s + Number(it.quantity || 0) * Number(it.unit_price || 0), 0)
@@ -91,17 +104,19 @@ export function InvoiceForm({ path, partyKind, kind, backTo, title }: {
 
   const { submit, busy, error } = useSubmit(
     (idempotency_key) =>
-      documents(path).create({ kind, party: Number(party), date, narration, items: items.map(({ item, income_account, ...rest }) => ({ ...rest, item: item ? Number(item) : null, ...(withAccount ? { income_account: income_account ? Number(income_account) : null } : {}) })), idempotency_key, branch: branch ? Number(branch) : null, original: kind === 'return' ? Number(original) : undefined, billable_expenses: billed.length ? billed : undefined }),
-    (doc: any) => { toast.success(`${doc.number} posted`); nav(backTo) },
+      edit.save({ kind, party: Number(party), date, narration, ...(edit.id && dueDate && dueDate >= date ? { due_date: dueDate } : {}), items: items.map(({ item, income_account, ...rest }) => ({ ...rest, item: item ? Number(item) : null, ...(withAccount ? { income_account: income_account ? Number(income_account) : null } : {}) })), idempotency_key, branch: branch ? Number(branch) : null, original: kind === 'return' ? Number(original) : undefined, billable_expenses: billed.length ? billed : undefined }),
+    (doc: any) => { toast.success(edit.id ? edit.done(doc) : `${doc.number} posted`); nav(backTo) },
   )
 
   return (
     <form className={`${withAccount ? 'max-w-5xl' : 'max-w-4xl'} space-y-4`} onSubmit={(e) => { e.preventDefault(); submit() }}>
-      <PageHeader title={title} />
+      <PageHeader title={edit.id ? `Edit ${edit.doc?.number ?? ''}` : title} />
+      <EditNotice edit={edit} />
       <ErrorBox error={error} />
       <Card className="grid gap-3 sm:grid-cols-3">
         <Label text={partyKind === 'customer' ? 'Customer' : 'Supplier'}><PartySelect kind={partyKind} value={party} onChange={setParty} /></Label>
         <Label text="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Label>
+        {edit.id && kind === 'invoice' && <Label text="Due date"><Input type="date" value={dueDate} min={date} onChange={(e) => setDueDate(e.target.value)} /></Label>}
         <BranchSelect value={branch} onChange={setBranch} />
         {kind === 'return' && (
           <Label text="Original invoice">
@@ -168,7 +183,7 @@ export function InvoiceForm({ path, partyKind, kind, backTo, title }: {
         </div>
       </Card>
       <div className="flex gap-2">
-        <Button disabled={busy || (withAccount && (!incomeAccounts || !incomeAccounts.length))}>{busy ? 'Saving…' : 'Post'}</Button>
+        <Button disabled={busy || !edit.ready || (withAccount && (!incomeAccounts || !incomeAccounts.length))}>{busy ? 'Saving…' : edit.id ? 'Save changes' : 'Post'}</Button>
         <Button type="button" variant="ghost" onClick={() => nav(backTo)}>Cancel</Button>
       </div>
     </form>
