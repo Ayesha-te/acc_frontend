@@ -15,6 +15,7 @@ const ROLES: { value: string; label: string; text: string }[] = [
   { value: 'admin', label: 'Admin', text: 'Everything, including settings, banking and users.' },
   { value: 'accountant', label: 'Accountant', text: 'Day-to-day bookkeeping; no approvals, banking or settings.' },
   { value: 'viewer', label: 'Viewer', text: 'Read-only access and report exports.' },
+  { value: 'sales', label: 'Sales', text: 'Sales Portal only: send invoices to accounting and follow their status.' },
 ]
 const roleLabel = (r: string) => ROLES.find((x) => x.value === r)?.label ?? r
 const initials = (s: string) => s.split(/[\s._@-]+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?'
@@ -185,7 +186,7 @@ function AccessEditor({ catalog, role, setRole, custom, setCustom, myRole, myPer
   return (
     <div className="space-y-4">
       <div><div className="mb-2 text-sm font-semibold text-slate-700">Role</div><RolePicker value={role} onChange={pickRole} myRole={myRole} /></div>
-      {role === 'owner' ? <p className="rounded-2xl bg-indigo-50 p-3 text-sm text-indigo-900">Owners always have full access, including editing.</p> : (
+      {role === 'sales' ? <p className="rounded-2xl bg-indigo-50 p-3 text-sm text-indigo-900">Sales users only get the Sales Portal and see only their own submissions. The one extra you can grant is team view (Sales submissions: View). No accounting access can be given to this role.</p> : role === 'owner' ? <p className="rounded-2xl bg-indigo-50 p-3 text-sm text-indigo-900">Owners always have full access, including editing.</p> : (
         <label className="flex cursor-pointer items-start gap-3 rounded-2xl p-3 ring-1 ring-indigo-200">
           <input type="checkbox" className="mt-0.5 h-5 w-5 accent-indigo-600" checked={editOn} onChange={(e) => setCustom(withEdit(catalog, custom ?? preset, e.target.checked, limit))} />
           <span><span className="block text-sm font-semibold text-slate-900">Give edit access</span>

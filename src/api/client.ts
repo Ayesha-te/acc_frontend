@@ -36,6 +36,16 @@ export async function apiUpload<T = unknown>(path: string, file: File, fields: R
   return data as T
 }
 
+/** Authenticated binary fetch, for showing a protected file inside the page. */
+export async function apiBlob(path: string): Promise<Blob> {
+  const headers: Record<string, string> = {}
+  if (session.token) headers.Authorization = `Token ${session.token}`
+  if (session.orgId) headers['X-Organization-ID'] = session.orgId
+  const res = await fetch(`${BASE}${path}`, { headers })
+  if (!res.ok) throw new ApiError(res.status, 'Could not open the file')
+  return res.blob()
+}
+
 /** Authenticated file download (the token cannot ride on a plain link). */
 export async function apiDownload(path: string, filename: string): Promise<void> {
   const headers: Record<string, string> = {}

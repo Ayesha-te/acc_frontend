@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { documents } from '../api/endpoints'
 import { useAuth, useCan } from '../features/auth/AuthContext'
+import { SubmissionBell } from '../features/submissions/shared'
 import { money, todayDubai } from '../lib/format'
 import { Icon, IconName } from './icons'
 import { Button, Modal, useDismiss } from './ui'
@@ -12,7 +13,7 @@ type NavGroup = { group: string; icon: IconName; items: NavItem[] }
 // Same routes as before; only grouped with icons. Order and permissions are unchanged.
 const nav: NavGroup[] = [
   { group: '', icon: 'home', items: [['/', 'Dashboard', 'home']] },
-  { group: 'Sales', icon: 'invoice', items: [['/sales/quotes', 'Quotes', 'quote'], ['/sales/orders', 'Sales orders', 'orders'], ['/sales', 'Sales invoices', 'invoice'], ['/sales/returns', 'Sales returns', 'returns'], ['/receipts', 'Receipts (money in)', 'receipt'], ['/credits/sales', 'Customer credits', 'credit'], ['/recurring', 'Recurring invoices', 'recurring']] },
+  { group: 'Sales', icon: 'invoice', items: [['/sales/quotes', 'Quotes', 'quote'], ['/sales/orders', 'Sales orders', 'orders'], ['/sales', 'Sales invoices', 'invoice'], ['/sales/returns', 'Sales returns', 'returns'], ['/submissions', 'Sales submissions', 'file'], ['/receipts', 'Receipts (money in)', 'receipt'], ['/credits/sales', 'Customer credits', 'credit'], ['/recurring', 'Recurring invoices', 'recurring']] },
   { group: 'Purchases', icon: 'cart', items: [['/purchases/orders', 'Purchase orders', 'cart'], ['/purchases', 'Purchase invoices', 'invoice'], ['/purchases/returns', 'Purchase returns', 'returns'], ['/payments', 'Payments (money out)', 'payment'], ['/credits/purchases', 'Supplier credits', 'credit'], ['/expenses', 'Expenses', 'expense'], ['/recurring-expenses', 'Recurring expenses', 'recurring']] },
   { group: 'Vouchers', icon: 'voucher', items: [['/vouchers/journal', 'Journal vouchers', 'ledger'], ['/vouchers/general', 'General vouchers', 'voucher'], ['/vouchers/contra', 'Contra (cash ⇄ bank)', 'bank'], ['/vouchers/opening', 'Opening balances', 'file']] },
   { group: 'Banking', icon: 'bank', items: [['/banking', 'Bank statements', 'bank'], ['/banking/rules', 'Bank rules', 'filter']] },
@@ -25,7 +26,7 @@ const nav: NavGroup[] = [
 
 /** Permission module each page belongs to (the server enforces the same; this only hides what would be refused). */
 const PAGE_MODULE: [string, string][] = [
-  ['/sales/quotes', 'quotes'], ['/sales/orders', 'sales_orders'], ['/sales/returns', 'sales_returns'], ['/sales', 'sales_invoices'],
+  ['/submissions', 'sales_submissions'], ['/sales/quotes', 'quotes'], ['/sales/orders', 'sales_orders'], ['/sales/returns', 'sales_returns'], ['/sales', 'sales_invoices'],
   ['/receipts', 'receipts'], ['/credits/sales', 'customer_credits'], ['/recurring-expenses', 'expenses'], ['/recurring', 'sales_invoices'],
   ['/purchases/orders', 'purchase_orders'], ['/purchases/returns', 'purchase_returns'], ['/purchases', 'purchase_invoices'],
   ['/payments', 'payments'], ['/credits/purchases', 'supplier_credits'], ['/expenses', 'expenses'], ['/vouchers', 'ledger'],
@@ -270,6 +271,7 @@ function Sidebar({ groups, collapsed, onToggle, mobile, onCloseMobile }: { group
 
 export function Layout() {
   const { org } = useAuth()
+  const navigate = useNavigate()
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(() => store.get('nav.collapsed') === '1')
@@ -326,6 +328,7 @@ export function Layout() {
             <kbd className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans text-xs font-semibold text-slate-600">{isMac ? '⌘' : 'Ctrl'} K</kbd>
           </button>
           <button type="button" onClick={() => setPalette(true)} aria-label="Search" className="grid h-10 w-10 place-items-center rounded-xl text-slate-600 hover:bg-white md:hidden"><Icon name="search" size={20} /></button>
+          {org && can('sales_submissions', 'view') && <SubmissionBell orgId={org.id} onOpen={() => navigate('/submissions')} />}
           {org && can('sales_invoices', 'view') && <Notifications orgId={org.id} />}
           <button type="button" onClick={() => setShortcuts(true)} aria-label="Help and keyboard shortcuts"
             className="hidden h-10 w-10 place-items-center rounded-xl text-slate-600 transition hover:bg-white hover:text-indigo-700 hover:shadow-card sm:grid"><Icon name="help" size={21} /></button>

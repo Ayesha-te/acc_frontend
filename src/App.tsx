@@ -8,6 +8,8 @@ import { AcceptInvitePage } from './features/users/AcceptInvitePage'
 import { UsersPage } from './features/users/UsersPage'
 import { voucherCreateAction } from './features/vouchers/permissions'
 import { LoginPage } from './features/auth/LoginPage'
+import { SalesPortal } from './features/submissions/SalesPortal'
+import { SubmissionsPage } from './features/submissions/SubmissionsPage'
 import { LoadForm, LoadsPage, VehiclesPage } from './features/dispatch/DispatchPages'
 import { ItemsPage, ProductionForm, StockPage } from './features/inventory/InventoryPages'
 import { AgingPage, BalanceSheetPage, ProfitLossPage, SalesSummaryPage, TrialBalancePage, VatReturnPage, VatSummaryPage, VendorReportPage } from './features/reports/ReportPages'
@@ -54,6 +56,8 @@ export default function App() {
   if (window.location.pathname === '/accept-invite') return <AcceptInvitePage />
   if (!authed) return <LoginPage />
   if (!ready) return <div className="p-8 text-slate-500">Loading…</div>
+  // Sales accounts get their own small application: none of the accounting routes below exist for them.
+  if (org?.role === 'sales') return <SalesPortal />
   /** canWrite / canVoid props for a register of one permission module */
   const p = (m: string, createAction = 'create') => ({ canWrite: can(m, createAction), canVoid: can(m, 'void'), canEdit: can(m, 'edit') })
   // Keyed by organization so no page keeps data from another organization after a switch.
@@ -66,6 +70,7 @@ export default function App() {
           <>
             <Route index element={<Dashboard key={k} />} />
             <Route path="sales" element={<SalesInvoicesPage key={k} />} />
+            <Route path="submissions" element={<SubmissionsPage key={k} />} />
             <Route path="sales/new" element={<InvoiceForm path="sales/invoices" partyKind="customer" kind="invoice" backTo="/sales" title="New sales invoice" />} />
             <Route path="sales/returns" element={<Register key={k} title="Sales returns" subtitle="Goods or amounts customers sent back" path="sales/invoices" columns={returnCols} extraQuery={{ kind: 'return' }} createTo="/sales/returns/new" createLabel="New return" {...p('sales_returns')} />} />
             <Route path="sales/returns/new" element={<InvoiceForm path="sales/invoices" partyKind="customer" kind="return" backTo="/sales/returns" title="New sales return" />} />

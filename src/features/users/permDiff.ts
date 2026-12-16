@@ -10,7 +10,9 @@ export const allPerms = (catalog: PermCatalog): Perms => Object.fromEntries(cata
 export function effectivePerms(catalog: PermCatalog, role: string, custom: Perms | null): Perms {
   if (role === 'owner') return allPerms(catalog)
   const src = custom ?? catalog.presets[role] ?? {}
-  return Object.fromEntries(catalog.modules.map((m) => [m.key, (src[m.key] ?? []).filter((a) => m.actions.includes(a))]))
+  // Mirrors the server: the sales role can never exceed its own submissions plus (if granted) team view.
+  const ceiling: Record<string, string[]> = { submit_invoices: ['view', 'create'], sales_submissions: ['view'] }
+  return Object.fromEntries(catalog.modules.map((m) => [m.key, (src[m.key] ?? []).filter((a) => m.actions.includes(a) && (role !== 'sales' || !!ceiling[m.key]?.includes(a)))]))
 }
 
 function order(catalog: PermCatalog, keys: Iterable<string>): string[] {
