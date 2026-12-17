@@ -1,9 +1,9 @@
-import { FormEvent, useMemo, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import { AuditList, AuditRow } from '../../components/EditHistory'
-import { AccessChange, Invitation, InviteResult, Member, PermCatalog, Perms, team } from '../../api/endpoints'
+import { AccessChange, Invitation, InviteResult, Member, PermCatalog, Perms, resource, team } from '../../api/endpoints'
 import { Icon } from '../../components/icons'
-import { Badge, Button, Card, CardTitle, Drawer, Dropdown, EmptyState, ErrorBox, Input, KpiCard, Label, Modal, PageHeader, Spinner } from '../../components/ui'
+import { Badge, Button, Card, CardTitle, Drawer, Dropdown, EmptyState, ErrorBox, Input, KpiCard, Label, Modal, PageHeader, Select, Spinner } from '../../components/ui'
 import { useFetch } from '../../lib/useFetch'
 import { useToast } from '../../lib/toast'
 import { useAuth, useCan } from '../auth/AuthContext'
@@ -35,6 +35,7 @@ export function UsersPage() {
   const [inviting, setInviting] = useState(false)
   const [editing, setEditing] = useState<Member | null>(null)
   const [link, setLink] = useState<InviteResult | null>(null)
+  const [reset, setReset] = useState<{ name: string; reset_url: string; reset_path: string } | null>(null)
   const myPerms = org?.permissions ?? {}
 
   const act = async (fn: () => Promise<unknown>, done: string) => {
@@ -69,7 +70,7 @@ export function UsersPage() {
                   <td className="px-4 py-3">
                     <span className="flex items-center gap-3">
                       <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-bold ${['bg-indigo-100 text-indigo-700', 'bg-rose-100 text-rose-700', 'bg-amber-100 text-amber-700', 'bg-emerald-100 text-emerald-700'][i % 4]}`}>{initials(m.username)}</span>
-                      <span className="min-w-0"><span className="block font-semibold text-slate-900">{m.username}{m.is_self && <span className="ml-2 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold text-indigo-700">You</span>}</span>
+                      <span className="min-w-0"><span className="block font-semibold text-slate-900">{m.full_name || m.username}{m.is_self && <span className="ml-2 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold text-indigo-700">You</span>}</span>
                         <span className="block truncate text-xs text-slate-500">{m.email || 'no email'}</span></span>
                     </span>
                   </td>
@@ -84,6 +85,7 @@ export function UsersPage() {
                         { label: m.is_active ? 'Deactivate' : 'Activate', icon: m.is_active ? 'ban' : 'checkCircle',
                           onClick: () => (m.is_active ? confirm(`Deactivate ${m.username}? They lose all access to ${org?.name} immediately, including any open sessions. Their role and permissions are kept for when you reactivate them.`) : true)
                             && act(() => team.updateMember(m.id, { is_active: !m.is_active }), m.is_active ? `${m.username} deactivated` : `${m.username} activated`) },
+                        { label: 'Password setup link', icon: 'keyboard', onClick: async () => { try { setReset({ name: m.username, ...(await team.resetPassword(m.id)) }) } catch (e: any) { toast.error(e.message) } } },
                         { label: 'Remove from organization', icon: 'x', danger: true,
                           onClick: () => confirm(`Remove ${m.username} from ${org?.name}? Their account and everything they recorded stay; they just lose access here.`)
                             && act(() => team.removeMember(m.id), `${m.username} removed`) },
@@ -130,6 +132,7 @@ export function UsersPage() {
           onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload() }} />
       )}
       {link && link.kind === 'invitation' && <LinkModal r={link} onClose={() => setLink(null)} />}
+      {reset && <ResetLinkModal r={reset} onClose={() => setReset(null)} />}
     </div>
   )
 }
@@ -213,6 +216,10 @@ function InviteModal({ catalog, myRole, myPerms, onClose, onDone }: {
   catalog: import('../../api/endpoints').PermCatalog; myRole: string; myPerms: Perms; onClose(): void; onDone(r: InviteResult): void
 }) {
   const [email, setEmail] = useState('')
+  const [fullName, setFullName] = useState('')
+  const [branch, setBranch] = useState('')
+  const [branches, setBranches] = useState<{ id: number; name: string }[]>([])
+  useEffect(() => { resource<{ id: number; name: string; is_active: boolean }>('branches').list().then((r) => setBranches(r.filter((b) => b.is_active))).catch(() => setBranches([])) }, [])
   const [role, setRole] = useState('accountant')
   // New people start without edit access: it is only granted when the box is ticked.
   const [custom, setCustom] = useState<Perms | null>(() => withEdit(catalog, catalog.presets.accountant, false, myRole === 'owner' ? undefined : myPerms))
@@ -220,7 +227,7 @@ function InviteModal({ catalog, myRole, myPerms, onClose, onDone }: {
   const [error, setError] = useState<string | null>(null)
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setError(null)
-    try { onDone(await team.invite({ email, role, permissions: role === 'owner' ? null : custom })) } catch (err: any) { setError(err.message) } finally { setBusy(false) }
+    try { onDone(await team.invite({ email, role, permissions: role === 'owner' ? null : custom, full_name: fullName, branch: branch ? Number(branch) : null })) } catch (err: any) { setError(err.message) } finally { setBusy(false) }
   }
   return (
     <Modal title="Invite user" onClose={onClose} wide>
@@ -229,6 +236,15 @@ function InviteModal({ catalog, myRole, myPerms, onClose, onDone }: {
         <Label text="Email address" hint="If this person already has an account, they are added straight away. Otherwise they get an invitation link.">
           <Input type="email" autoFocus required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" />
         </Label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Label text="Full name"><Input value={fullName} onChange={(e) => setFullName(e.target.value)} maxLength={150} placeholder="e.g. Nora Khan" /></Label>
+          {branches.length > 0 && (
+            <Label text="Branch" hint="Optional. The only branch this person can work in.">
+              <Select value={branch} onChange={(e) => setBranch(e.target.value)}><option value="">No branch</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>
+            </Label>
+          )}
+        </div>
+        <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">They choose their own username and password from the invitation link. You never see or type their password, and no one else's email password is needed. {role === 'sales' ? 'After they accept, give them invoice numbers under Sales → Invoice number allocation.' : ''}</p>
         <AccessEditor catalog={catalog} role={role} setRole={setRole} custom={custom} setCustom={setCustom} myRole={myRole} myPerms={myPerms} />
         <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={busy}>{busy ? 'Inviting…' : 'Send invitation'}</Button></div>
       </form>
@@ -420,6 +436,22 @@ function LinkModal({ r, onClose }: { r: Extract<InviteResult, { kind: 'invitatio
         <p className="text-slate-600">{r.emailed ? <>An email was sent to <strong>{r.invitation.email}</strong>. You can also share this link yourself:</> : <>Email is not configured, so share this link with <strong>{r.invitation.email}</strong> yourself:</>}</p>
         <div className="flex gap-2"><Input readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Invitation link" /><Button onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button></div>
         <p className="text-xs text-slate-500">The link works once and expires in 7 days. Creating a new link disables this one.</p>
+        <div className="flex justify-end"><Button variant="ghost" onClick={onClose}>Done</Button></div>
+      </div>
+    </Modal>
+  )
+}
+
+function ResetLinkModal({ r, onClose }: { r: { name: string; reset_url: string; reset_path: string }; onClose(): void }) {
+  const url = r.reset_url || `${window.location.origin}${r.reset_path}`
+  const [copied, setCopied] = useState(false)
+  const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true) } catch { setCopied(false) } }
+  return (
+    <Modal title={`Password link for ${r.name}`} onClose={onClose}>
+      <div className="space-y-3 text-sm">
+        <p className="text-slate-600">Send this link to {r.name}. They open it and choose their own new password. You never see it, and all their open sessions are signed out once they change it.</p>
+        <div className="flex gap-2"><Input readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Password setup link" /><Button onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button></div>
+        <p className="text-xs text-slate-500">The link works once and expires after 3 days. Making a new one is fine; the old one keeps working until the password changes.</p>
         <div className="flex justify-end"><Button variant="ghost" onClick={onClose}>Done</Button></div>
       </div>
     </Modal>

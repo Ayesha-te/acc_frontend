@@ -22,6 +22,7 @@ export function LoginPage() {
           <Label text="Username"><Input value={u} onChange={(e) => setU(e.target.value)} autoComplete="username" required /></Label>
           <Label text="Password"><Input type="password" value={p} onChange={(e) => setP(e.target.value)} autoComplete="current-password" required /></Label>
           <Button className="w-full" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+          <p className="text-center text-xs text-slate-500">Forgot your password? Ask your administrator for a password link.</p>
         </form>
       </Card>
     </div>

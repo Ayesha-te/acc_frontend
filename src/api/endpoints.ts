@@ -111,9 +111,9 @@ export type Location = { id: number; name: string; kind: string; is_active: bool
 
 export const bankRules = resource<BankRuleRow>('bank-rules')
 
-export type Member = { id: number; user: number; username: string; email: string; role: string; is_active: boolean; invited_by_name: string | null
+export type Member = { id: number; user: number; username: string; full_name?: string; email: string; role: string; is_active: boolean; invited_by_name: string | null
   created_at: string; is_self: boolean; custom_permissions: boolean; permissions: Perms }
-export type Invitation = { id: number; email: string; role: string; permissions: Perms | null; status: string; invited_by_name: string | null; created_at: string; expires_at: string }
+export type Invitation = { id: number; email: string; full_name?: string; branch?: number | null; role: string; permissions: Perms | null; status: string; invited_by_name: string | null; created_at: string; expires_at: string }
 export type InviteResult = { kind: 'member'; member: Member } | { kind: 'invitation'; invitation: Invitation; invite_url: string; invite_path: string; emailed: boolean }
 export type PermCatalog = { actions: string[]; modules: { key: string; label: string; group: string; actions: string[] }[]; presets: Record<string, Perms> }
 export const team = {
@@ -121,7 +121,8 @@ export const team = {
   updateMember: (id: number, body: { role?: string; is_active?: boolean; permissions?: Perms | null }) => api<Member>(`/members/${id}/`, { method: 'PATCH', body }),
   removeMember: (id: number) => api<void>(`/members/${id}/`, { method: 'DELETE' }),
   invitations: () => api<Invitation[]>('/invitations/'),
-  invite: (body: { email: string; role: string; permissions?: Perms | null }) => api<InviteResult>('/invitations/', { method: 'POST', body }),
+  invite: (body: { email: string; role: string; permissions?: Perms | null; full_name?: string; branch?: number | null }) => api<InviteResult>('/invitations/', { method: 'POST', body }),
+  resetPassword: (id: number) => api<{ reset_url: string; reset_path: string }>(`/members/${id}/password-reset/`, { method: 'POST', body: {} }),
   resend: (id: number) => api<InviteResult>(`/invitations/${id}/resend/`, { method: 'POST', body: {} }),
   cancel: (id: number) => api<Invitation>(`/invitations/${id}/cancel/`, { method: 'POST', body: {} }),
   catalog: () => api<PermCatalog>('/permissions/catalog/'),
@@ -133,7 +134,10 @@ export type AccessChange = {
   details: { role?: [string | null, string | null]; is_active?: [boolean, boolean]; custom?: [boolean, boolean]; granted?: string[]; revoked?: string[] }
 }
 /** Public invitation endpoints (no login). The token travels in the request body, never in a URL. */
+export const passwords = {
+  confirmReset: (body: { uid: string; token: string; password: string }) => api<{ detail: string }>('/auth/password-reset/confirm/', { method: 'POST', body }),
+}
 export const invitations = {
-  lookup: (token: string) => api<{ organization_name: string; email: string; role: string; expires_at: string; existing_account: boolean }>('/auth/invitations/lookup/', { method: 'POST', body: { token } }),
+  lookup: (token: string) => api<{ organization_name: string; email: string; full_name?: string; role: string; expires_at: string; existing_account: boolean }>('/auth/invitations/lookup/', { method: 'POST', body: { token } }),
   accept: (body: { token: string; username: string; password: string }) => api<{ token: string; organization: number }>('/auth/invitations/accept/', { method: 'POST', body }),
 }

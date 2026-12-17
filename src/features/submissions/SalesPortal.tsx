@@ -1,12 +1,13 @@
 import { FormEvent, useEffect, useState } from 'react'
-import { Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom'
+import { Navigate, NavLink, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/icons'
-import { Button, Card, Drawer, EmptyState, ErrorBox, Input, KpiCard, Label, PageHeader, Pagination, Select, Spinner } from '../../components/ui'
+import { Button, Card, Drawer, EmptyState, ErrorBox, Input, KpiCard, Label, Modal, PageHeader, Pagination, Select, Spinner } from '../../components/ui'
 import { formatDubai } from '../../lib/format'
+import { useDebounced } from '../../lib/useDebounced'
 import { useFetch } from '../../lib/useFetch'
 import { useToast } from '../../lib/toast'
 import { useAuth } from '../auth/AuthContext'
-import { MAX_BYTES, Preview, StatusBadge, Submission, SubmissionBell, SubmissionFile, submissions } from './shared'
+import { amountText, MAX_BYTES, PortalInfo, Preview, StatusBadge, Submission, SubmissionBell, SubmissionFile, submissions } from './shared'
 
 const TABS: [string, string][] = [['/', 'Dashboard'], ['/submit', 'Submit invoice'], ['/mine', 'My submissions']]
 
@@ -45,43 +46,124 @@ export function SalesPortal() {
   )
 }
 
-function PortalDashboard() {
-  const navigate = useNavigate()
-  const { data, loading, error } = useFetch(() => submissions.summary({ mine: '1' }), [])
+/** The number to use next, as big as it can be: this is the one thing a salesperson has to get right. */
+function NextNumber({ info }: { info: PortalInfo }) {
+  if (!info.managed) return null
+  const exhausted = info.next_number === null
   return (
-    <div>
-      <PageHeader title="Dashboard" subtitle="Invoices you have sent to accounting" actions={<Button onClick={() => navigate('/submit')}><Icon name="plus" size={16} />Submit invoice</Button>} />
-      <ErrorBox error={error} />
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="sm:col-span-2"><KpiCard label="Total submitted" icon="invoice" tone="violet" value={data?.total ?? 0} loading={loading && !data} /></div>
-        <KpiCard label="Pending" icon="clock" tone="amber" value={data?.pending ?? 0} loading={loading && !data} />
-        <KpiCard label="In review" icon="eye" tone="violet" value={data?.in_review ?? 0} loading={loading && !data} />
-        <KpiCard label="Processed" icon="checkCircle" tone="green" value={data?.processed ?? 0} loading={loading && !data} />
-        <KpiCard label="Rejected" icon="alert" tone="rose" value={data?.rejected ?? 0} loading={loading && !data} />
+    <div className="bg-hero-violet rounded-3xl p-5 shadow-card ring-1 ring-fuchsia-200/50">
+      <div className="text-sm font-semibold text-slate-700">{exhausted ? 'No invoice numbers left' : 'Your next invoice number'}</div>
+      <div className="mt-1 text-5xl font-extrabold tracking-tight text-indigo-800 tabular-nums sm:text-6xl" aria-live="polite">{exhausted ? '—' : info.next_number}</div>
+      <div className="mt-2 text-sm text-slate-600">
+        {exhausted ? 'Ask accounting to allocate a new range.' : <>Assigned {info.ranges.map((r) => `${r.start}–${r.end}`).join(', ')} · {info.remaining} remaining</>}
       </div>
     </div>
+  )
+}
+
+function PortalDashboard() {
+  const navigate = useNavigate()
+  const { data, loading, error } = useFetch(() => submissions.portal(), [])
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Dashboard" subtitle="Invoices you have sent to accounting" actions={<Button onClick={() => navigate('/submit')}><Icon name="plus" size={16} />Submit invoice</Button>} />
+      <ErrorBox error={error} />
+      {loading && !data && <Spinner />}
+      {data && (
+        <>
+          <NextNumber info={data} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            {data.managed && <>
+              <KpiCard label="Assigned range" icon="file" tone="violet" value={data.ranges.map((r) => `${r.start}–${r.end}`).join(', ') || '—'} />
+              <KpiCard label="Remaining numbers" icon="clock" tone="amber" value={data.remaining} />
+              <KpiCard label="Used numbers" icon="checkCircle" tone="green" value={data.used} />
+              <KpiCard label="Cancelled numbers" icon="ban" tone="rose" value={data.cancelled_numbers} />
+            </>}
+            <div className="sm:col-span-2"><KpiCard label="Total submissions" icon="invoice" tone="violet" value={data.submissions.total} /></div>
+            <KpiCard label="Pending" icon="clock" tone="amber" value={data.submissions.pending + data.submissions.in_review} foot={data.submissions.in_review ? <span>{data.submissions.in_review} in review</span> : undefined} />
+            <KpiCard label="Processed" icon="checkCircle" tone="green" value={data.submissions.processed} />
+            <div className="sm:col-span-2"><KpiCard label="Rejected" icon="alert" tone="rose" value={data.submissions.rejected} /></div>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function CustomerPicker({ value, name, onChange }: { value: string; name: string; onChange(id: string, name: string): void }) {
+  const [q, setQ] = useState('')
+  const dq = useDebounced(q)
+  const list = useFetch(() => submissions.customers(dq), [dq])
+  return (
+    <div className="space-y-2">
+      {value ? (
+        <div className="flex items-center justify-between rounded-xl bg-indigo-50 px-3 py-2 text-sm"><span className="font-semibold text-indigo-900">{name}</span>
+          <button type="button" className="text-xs font-semibold text-indigo-700 underline" onClick={() => onChange('', '')}>Change</button></div>
+      ) : (
+        <>
+          <Input placeholder="Search customers…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search customers" />
+          <ul role="listbox" aria-label="Customers" className="max-h-48 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+            {list.data?.map((c) => <li key={c.id}><button type="button" role="option" aria-selected={false} onClick={() => onChange(String(c.id), c.name)} className="block w-full px-3 py-2.5 text-left text-sm hover:bg-indigo-50">{c.name}</button></li>)}
+            {list.data && !list.data.length && <li className="px-3 py-3 text-sm text-slate-500">No customers found. Ask accounting to add the customer.</li>}
+            {list.loading && !list.data && <li className="px-3 py-3 text-sm text-slate-500">Loading…</li>}
+          </ul>
+          <ErrorBox error={list.error} />
+        </>
+      )}
+    </div>
+  )
+}
+
+function CancelNumber({ number, onClose, onDone }: { number: number; onClose(): void; onDone(): void }) {
+  const toast = useToast()
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const go = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setError(null)
+    try { await submissions.cancelNumber(reason); toast.success(`Invoice ${number} marked as cancelled`); onDone() } catch (err: any) { setError(err.message); setBusy(false) }
+  }
+  return (
+    <Modal title={`Cancel invoice ${number}`} onClose={onClose}>
+      <form className="space-y-3" onSubmit={go}>
+        <p className="text-sm text-slate-600">This number is recorded as cancelled and never used again. Your next number moves on.</p>
+        <ErrorBox error={error} />
+        <Label text="Reason (required)"><Input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} required /></Label>
+        <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Keep it</Button><Button variant="danger" disabled={busy || reason.trim().length < 3}>{busy ? 'Cancelling…' : 'Cancel this number'}</Button></div>
+      </form>
+    </Modal>
   )
 }
 
 function SubmitInvoice() {
   const navigate = useNavigate()
   const toast = useToast()
+  const [params] = useSearchParams()
+  const resubmit = params.get('resubmit') ?? ''
+  const [version, setVersion] = useState(0)
+  const info = useFetch(() => submissions.portal(), [version])
   const [number, setNumber] = useState('')
   const [notes, setNotes] = useState('')
+  const [amount, setAmount] = useState('')
+  const [customer, setCustomer] = useState('')
+  const [customerName, setCustomerName] = useState('')
   const [branch, setBranch] = useState('')
   const [branches, setBranches] = useState<{ id: number; name: string }[]>([])
   const [file, setFile] = useState<File | null>(null)
   const [url, setUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   useEffect(() => {
     if (!file) return setUrl(null)
     const made = URL.createObjectURL(file)
     setUrl(made)
     return () => URL.revokeObjectURL(made)
   }, [file])
-  // Only the caller's own branches: the server picks automatically when there is at most one.
   useEffect(() => { submissions.myBranches().then(setBranches).catch(() => setBranches([])) }, [])
+  const p = info.data
+  const managed = !!p?.managed
+  const assigned = resubmit ? Number(resubmit) : p?.next_number ?? null
   const pick = (f: File | undefined) => {
     setError(null)
     if (!f) return
@@ -92,20 +174,36 @@ function SubmitInvoice() {
   const send = async (e: FormEvent) => {
     e.preventDefault()
     if (!file) return setError('Attach a photo or PDF of the invoice.')
+    if (!customer) return setError('Choose the customer.')
     setBusy(true); setError(null)
     try {
-      await submissions.create(file, { invoice_number: number, notes, ...(branch ? { branch } : {}) })
+      await submissions.create(file, {
+        invoice_number: managed ? String(assigned ?? '') : number, customer, amount, notes,
+        ...(resubmit ? { resubmit } : {}), ...(branch ? { branch } : {}),
+      })
       toast.success('Sent to accounting')
       navigate('/mine')
-    } catch (err: any) { setError(err.message); setBusy(false) }
+    } catch (err: any) { setError(err.message); setBusy(false); setVersion((v) => v + 1) }
   }
   const choose = 'inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm focus-within:ring-2 focus-within:ring-indigo-500'
+  if (info.loading && !p) return <Spinner />
+  const blocked = managed && assigned === null
   return (
     <form className="max-w-xl space-y-4" onSubmit={send}>
-      <PageHeader title="Submit invoice" subtitle="Enter the number and attach the invoice. It cannot be changed after sending." />
-      <ErrorBox error={error} />
+      <PageHeader title="Submit invoice" subtitle="Check the details. They cannot be changed after sending." />
+      <ErrorBox error={error ?? info.error} />
+      {managed && p && (
+        <>
+          <NextNumber info={resubmit ? { ...p, next_number: Number(resubmit) } : p} />
+          {resubmit && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">You are sending invoice {resubmit} again after accounting rejected it.</p>}
+        </>
+      )}
       <Card className="space-y-4">
-        <Label text="Invoice number"><Input value={number} onChange={(e) => setNumber(e.target.value)} maxLength={64} required autoFocus /></Label>
+        {!managed && <Label text="Invoice number"><Input value={number} onChange={(e) => setNumber(e.target.value)} maxLength={64} required autoFocus /></Label>}
+        <Label text="Customer"><CustomerPicker value={customer} name={customerName} onChange={(id, n) => { setCustomer(id); setCustomerName(n) }} /></Label>
+        <Label text={`Invoice amount${p?.currency ? ` (${p.currency})` : ''}`} hint="The total shown on your invoice, including tax.">
+          <Input type="number" inputMode="decimal" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+        </Label>
         <div>
           <div className="mb-1 text-sm font-medium text-slate-700">Invoice photo or document</div>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -118,15 +216,23 @@ function SubmitInvoice() {
         {branches.length > 1 && <Label text="Branch"><Select required value={branch} onChange={(e) => setBranch(e.target.value)}><option value="">Select…</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></Label>}
         <Label text="Notes (optional)"><Input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} /></Label>
       </Card>
-      <Button className="w-full sm:w-auto" disabled={busy || !number.trim() || !file}>{busy ? 'Sending…' : 'Send to accounting'}</Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button className="w-full sm:w-auto" disabled={busy || blocked || !customer || !amount || !file || (!managed && !number.trim())}>{busy ? 'Sending…' : managed && assigned ? `Send invoice ${assigned} to accounting` : 'Send to accounting'}</Button>
+        {managed && !resubmit && assigned !== null && <Button type="button" variant="ghost" onClick={() => setCancelling(true)}><Icon name="ban" size={16} />Mark invoice {assigned} as cancelled</Button>}
+      </div>
+      {cancelling && assigned !== null && <CancelNumber number={assigned} onClose={() => setCancelling(false)} onDone={() => { setCancelling(false); setVersion((v) => v + 1) }} />}
     </form>
   )
 }
 
 function MySubmissions() {
+  const navigate = useNavigate()
   const [page, setPage] = useState(1)
   const [open, setOpen] = useState<Submission | null>(null)
   const { data, loading, error } = useFetch(() => submissions.list({ mine: 1, page, page_size: 20 }), [page])
+  const portal = useFetch(() => submissions.portal(), [])
+  const currency = portal.data?.currency
+  const again = (s: Submission) => portal.data?.resubmittable.includes(Number(s.invoice_number)) ? Number(s.invoice_number) : null
   return (
     <div>
       <PageHeader title="My submissions" />
@@ -138,6 +244,7 @@ function MySubmissions() {
           <li key={s.id}>
             <button type="button" onClick={() => setOpen(s)} className="w-full rounded-2xl bg-white/90 p-4 text-left shadow-card ring-1 ring-slate-200/60 hover:ring-indigo-200">
               <span className="flex items-center justify-between gap-3"><span className="min-w-0 truncate font-bold text-indigo-800">{s.invoice_number}</span><StatusBadge status={s.status} /></span>
+              <span className="block text-sm text-slate-700">{s.customer_name ?? '—'} · {amountText(s.amount, currency)}</span>
               <span className="block text-xs text-slate-500">{formatDubai(s.submitted_at)} · {s.file_name}</span>
               {s.feedback && <span className="mt-1 block text-sm text-slate-700">Accounting: {s.feedback}</span>}
             </button>
@@ -149,8 +256,11 @@ function MySubmissions() {
         <Drawer title={open.invoice_number} onClose={() => setOpen(null)}>
           <div className="space-y-3 text-sm">
             <div className="flex items-center gap-2"><StatusBadge status={open.status} /><span className="text-slate-500">{formatDubai(open.submitted_at)}</span></div>
+            <p className="text-slate-700">Customer: <strong>{open.customer_name ?? '—'}</strong> · Amount: <strong>{amountText(open.amount, currency)}</strong></p>
             {open.feedback && <p className="rounded-xl bg-amber-50 p-3 text-amber-900">Accounting: {open.feedback}</p>}
-            {open.status === 'rejected' && <p className="text-slate-600">To correct it, submit the invoice again.</p>}
+            {open.status === 'rejected' && (again(open) !== null
+              ? <Button onClick={() => navigate(`/submit?resubmit=${open.invoice_number}`)}>Send {open.invoice_number} again, corrected</Button>
+              : <p className="text-slate-600">To correct it, submit the invoice again.</p>)}
             {open.notes && <p className="text-slate-700">Your notes: {open.notes}</p>}
             <SubmissionFile row={open} />
           </div>

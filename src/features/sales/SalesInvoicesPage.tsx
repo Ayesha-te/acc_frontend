@@ -72,7 +72,7 @@ export function SalesInvoicesPage() {
   useEffect(() => { const s = params.get('status'); if (s && s !== tab && TABS.includes(s as Tab)) setTabState(s as Tab) }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
   const [from, setFrom] = useState(year.from)
   const [to, setTo] = useState(year.to)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(params.get('search') ?? '')
   const q = useDebounced(search)
   const [ordering, setOrdering] = useState('-date')
   const [page, setPage] = useState(1)

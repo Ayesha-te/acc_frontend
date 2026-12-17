@@ -8,7 +8,7 @@ export type Status = 'pending' | 'in_review' | 'processed' | 'rejected'
 export const STATUSES: [Status, string][] = [['pending', 'Pending'], ['in_review', 'In review'], ['processed', 'Processed'], ['rejected', 'Rejected']]
 export type Submission = {
   id: number; invoice_number: string; notes: string; file_name: string; content_type: string; size: number; status: Status; feedback: string
-  branch: number | null; submitted_by: number | null; submitted_by_name: string | null; submitted_at: string
+  branch: number | null; customer: number | null; customer_name: string | null; amount: string | null; submitted_by: number | null; submitted_by_name: string | null; submitted_at: string
   // accounting only
   internal_notes?: string; reviewed_by_name?: string | null; reviewed_at?: string | null; processed_by_name?: string | null; processed_at?: string | null
   sales_invoice?: number | null; sales_invoice_number?: string | null; sales_invoice_status?: string | null
@@ -16,15 +16,38 @@ export type Submission = {
 export type Summary = Record<Status | 'total', number>
 export const MAX_BYTES = 10 * 1024 * 1024
 
+export type PortalInfo = {
+  managed: boolean; currency: string; next_number: number | null; allocated: number; used: number; cancelled_numbers: number; remaining: number
+  ranges: { id: number; start: number; end: number; total: number; used: number; cancelled: number; remaining: number; last_used: number | null; next: number | null }[]
+  resubmittable: number[]; submissions: Summary
+}
+export type NumberRange = {
+  id: number; salesperson: number; salesperson_name: string; start_no: number; end_no: number; next_no: number
+  stats: { total: number; used: number; cancelled: number; remaining: number; last_used: number | null; next: number | null }
+}
+export type NumberUse = { number: number; kind: 'submitted' | 'cancelled'; reason: string; used_by: string | null; at: string; submission: number | null; status: Status | null; customer: string | null; amount: string | null }
+
 export const submissions = {
   list: (query: Record<string, string | number | undefined>) => api<Page<Submission>>('/sales-submissions/', { query }),
   summary: (query: Record<string, string | undefined> = {}) => api<Summary>('/sales-submissions/summary/', { query }),
   create: (file: File, fields: Record<string, string>) => apiUpload<Submission>('/sales-submissions/', file, fields),
   review: (id: number, body: Record<string, unknown>) => api<Submission>(`/sales-submissions/${id}/review/`, { method: 'POST', body }),
-  options: (q: string) => api<{ salespeople: { id: number; name: string }[]; invoices: { id: number; number: string; party: string; date: string; total: string }[] }>('/sales-submissions/reviewer-options/', { query: { q } }),
+  options: (q: string) => api<{ salespeople: { id: number; name: string }[]; customers: { id: number; name: string }[]; invoices: { id: number; number: string; party: string; date: string; total: string }[] }>('/sales-submissions/reviewer-options/', { query: { q } }),
+  get: (id: number) => api<Submission>(`/sales-submissions/${id}/`),
+  portal: () => api<PortalInfo>('/sales-submissions/portal/'),
+  cancelNumber: (reason: string) => api<{ number: number }>('/sales-submissions/cancel-number/', { method: 'POST', body: { reason } }),
+  customers: (search: string) => api<{ id: number; name: string }[]>('/sales-submissions/customers/', { query: { search } }),
   myBranches: () => api<{ id: number; name: string }[]>('/sales-submissions/my-branches/'),
   file: (id: number) => apiBlob(`/sales-submissions/${id}/file/`),
 }
+
+export const ranges = {
+  list: () => api<NumberRange[]>('/invoice-number-ranges/'),
+  create: (body: { salesperson: number; start_no: number; end_no: number }) => api<NumberRange>('/invoice-number-ranges/', { method: 'POST', body }),
+  update: (id: number, body: { start_no?: number; end_no?: number }) => api<NumberRange>(`/invoice-number-ranges/${id}/`, { method: 'PATCH', body }),
+  numbers: (id: number) => api<NumberUse[]>(`/invoice-number-ranges/${id}/numbers/`),
+}
+export const amountText = (amount: string | null | undefined, currency?: string) => (amount == null ? '—' : `${currency ? currency + ' ' : ''}${Number(amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
 
 export const StatusBadge = ({ status }: { status: Status }) => (
   <Badge value={STATUSES.find(([s]) => s === status)?.[1] ?? status}

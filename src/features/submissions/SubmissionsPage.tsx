@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../../api/client'
 import { AuditList, AuditRow } from '../../components/EditHistory'
 import { Button, Card, DateRange, Drawer, EmptyState, ErrorBox, Input, Label, PageHeader, Pagination, SearchInput, Select, Spinner } from '../../components/ui'
@@ -7,7 +8,7 @@ import { useDebounced } from '../../lib/useDebounced'
 import { useFetch } from '../../lib/useFetch'
 import { useToast } from '../../lib/toast'
 import { useAuth, useCan } from '../auth/AuthContext'
-import { STATUSES, StatusBadge, Submission, SubmissionFile, submissions } from './shared'
+import { amountText, STATUSES, StatusBadge, Submission, SubmissionFile, submissions } from './shared'
 
 /** Accounting's inbox of invoices sent by the sales team. Nothing here posts to the books. */
 export function SubmissionsPage() {
@@ -15,14 +16,15 @@ export function SubmissionsPage() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [person, setPerson] = useState('')
+  const [customer, setCustomer] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [page, setPage] = useState(1)
   const [version, setVersion] = useState(0)
   const [open, setOpen] = useState<Submission | null>(null)
   const q = useDebounced(search)
-  const list = useFetch(() => submissions.list({ page, page_size: 25, search: q, status, submitted_by: person, created_at__date__gte: from, created_at__date__lte: to }),
-    [org?.id, page, q, status, person, from, to, version])
+  const list = useFetch(() => submissions.list({ page, page_size: 25, search: q, status, submitted_by: person, customer, created_at__date__gte: from, created_at__date__lte: to }),
+    [org?.id, page, q, status, person, customer, from, to, version])
   const people = useFetch(() => submissions.options(''), [org?.id, version])
   const reset = () => setPage(1)
   return (
@@ -36,16 +38,21 @@ export function SubmissionsPage() {
         <Select className="!w-44" aria-label="Salesperson" value={person} onChange={(e) => { setPerson(e.target.value); reset() }}>
           <option value="">All salespeople</option>{people.data?.salespeople.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </Select>
+        <Select className="!w-44" aria-label="Customer" value={customer} onChange={(e) => { setCustomer(e.target.value); reset() }}>
+          <option value="">All customers</option>{people.data?.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
         <DateRange from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); reset() }} />
       </Card>
       <ErrorBox error={list.error} />
       <Card className="overflow-x-auto !p-0">
-        <table className="w-full min-w-[640px] text-sm">
-          <thead><tr className="bg-slate-50 text-left"><th className="px-4 py-3">Invoice number</th><th className="px-4 py-3">Submitted by</th><th className="px-4 py-3">Submitted</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Sales invoice</th></tr></thead>
+        <table className="w-full min-w-[820px] text-sm">
+          <thead><tr className="bg-slate-50 text-left"><th className="px-4 py-3">Invoice number</th><th className="px-4 py-3">Customer</th><th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3">Submitted by</th><th className="px-4 py-3">Submitted</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Sales invoice</th></tr></thead>
           <tbody>
             {list.data?.results.map((s) => (
               <tr key={s.id} onClick={() => setOpen(s)} className="cursor-pointer border-t border-slate-100 hover:bg-indigo-50/50">
                 <td className="px-4 py-3"><button type="button" className="font-bold text-indigo-800">{s.invoice_number}</button></td>
+                <td className="px-4 py-3">{s.customer_name ?? '—'}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{amountText(s.amount, org?.base_currency)}</td>
                 <td className="px-4 py-3">{s.submitted_by_name ?? '—'}</td>
                 <td className="whitespace-nowrap px-4 py-3">{formatDubai(s.submitted_at)}</td>
                 <td className="px-4 py-3"><StatusBadge status={s.status} /></td>
@@ -65,7 +72,10 @@ export function SubmissionsPage() {
 
 function ReviewDrawer({ row, onClose, onSaved }: { row: Submission; onClose(): void; onSaved(s: Submission): void }) {
   const can = useCan()
+  const { org } = useAuth()
+  const navigate = useNavigate()
   const toast = useToast()
+  const canCreateInvoice = can('sales_submissions', 'edit') && can('sales_invoices', 'create')
   const canEdit = can('sales_submissions', 'edit')
   const canLink = canEdit && can('sales_invoices', 'view')
   const [feedback, setFeedback] = useState(row.feedback)
@@ -91,6 +101,8 @@ function ReviewDrawer({ row, onClose, onSaved }: { row: Submission; onClose(): v
     <Drawer title={row.invoice_number} onClose={onClose}>
       <div className="space-y-4 text-sm">
         <div className="flex flex-wrap items-center gap-2 text-slate-600"><StatusBadge status={row.status} /><span>by {row.submitted_by_name ?? '—'} · {formatDubai(row.submitted_at)}</span></div>
+        <p className="text-slate-700">Customer: <strong>{row.customer_name ?? '—'}</strong> · Amount: <strong>{amountText(row.amount, org?.base_currency)}</strong></p>
+        {row.sales_invoice_number && <p>Sales invoice: <Link className="font-semibold text-indigo-700 underline" to={`/sales?search=${encodeURIComponent(row.sales_invoice_number)}`}>{row.sales_invoice_number}</Link>{row.sales_invoice_status === 'void' && ' (void)'}</p>}
         {row.notes && <p className="rounded-xl bg-slate-50 p-3">Salesperson’s notes: {row.notes}</p>}
         <SubmissionFile row={row} />
         <ErrorBox error={error} />
@@ -114,7 +126,8 @@ function ReviewDrawer({ row, onClose, onSaved }: { row: Submission; onClose(): v
               <Button disabled={busy} variant="ghost" onClick={() => save()}>Save</Button>
               {!final && row.status !== 'in_review' && <Button disabled={busy} variant="ghost" onClick={() => save('in_review')}>Start review</Button>}
               {!final && row.status === 'in_review' && <Button disabled={busy} variant="ghost" onClick={() => save('pending')}>Back to pending</Button>}
-              {!final && <Button disabled={busy} onClick={() => save('processed')}>Mark processed</Button>}
+              {!final && canCreateInvoice && <Button disabled={busy} onClick={() => navigate(`/sales/new?submission=${row.id}`)}>Create sales invoice</Button>}
+              {!final && <Button disabled={busy} variant="ghost" onClick={() => save('processed')}>Mark processed without invoice</Button>}
               {!final && <Button disabled={busy || !feedback.trim()} variant="danger" onClick={() => save('rejected')}>Reject</Button>}
             </div>
           </>

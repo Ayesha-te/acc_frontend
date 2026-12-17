@@ -39,7 +39,7 @@ export function AcceptInvitePage() {
         </div>
         {loading ? <Spinner /> : !info ? <ErrorBox error={error ?? 'This invitation link is invalid, expired or already used.'} /> : (
           <form className="space-y-3" onSubmit={submit}>
-            <p className="text-sm text-slate-600">You have been invited to <strong className="text-slate-900">{info.organization_name}</strong> as <strong className="capitalize text-slate-900">{info.role}</strong> ({info.email}).</p>
+            <p className="text-sm text-slate-600">{info.full_name ? `Hello ${info.full_name}. ` : ''}You have been invited to <strong className="text-slate-900">{info.organization_name}</strong> as <strong className="capitalize text-slate-900">{info.role}</strong> ({info.email}).</p>
             <ErrorBox error={error} />
             {info.existing_account ? (
               <>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../api/client'
 import { Account, accounts, documents, resource } from '../../api/endpoints'
 import { useAuth, useCan } from '../auth/AuthContext'
@@ -8,6 +8,7 @@ import { BranchSelect } from '../../components/BranchSelect'
 import { PartySelect } from '../../components/PartySelect'
 import { TaxHint, TaxSelect, useTaxRates } from '../../components/TaxSelect'
 import { EditNotice, useEditDoc } from '../../lib/useEditDoc'
+import { amountText, Submission, submissions } from '../submissions/shared'
 import { useToast } from '../../lib/toast'
 import { money, todayDubai } from '../../lib/format'
 import { useSubmit } from '../../lib/useSubmit'
@@ -46,6 +47,20 @@ export function InvoiceForm({ path, partyKind, kind, backTo, title }: {
   const [narration, setNarration] = useState('')
   const [dueDate, setDueDate] = useState('')
   const edit = useEditDoc(path)
+  // Opened from "Create sales invoice" on a sales submission: pre-filled, but nothing is assumed about tax or lines. The
+  // accountant confirms them, and posting the invoice also marks the submission processed and links it (one transaction).
+  const [sp] = useSearchParams()
+  const submissionId = path === 'sales/invoices' && kind === 'invoice' ? sp.get('submission') : null
+  const [sub, setSub] = useState<Submission | null>(null)
+  const [subError, setSubError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!submissionId) return
+    submissions.get(Number(submissionId)).then((s) => {
+      if (s.status !== 'pending' && s.status !== 'in_review') return setSubError(`Submission ${s.invoice_number} is ${s.status.replace('_', ' ')} and cannot be turned into an invoice.`)
+      setSub(s); setParty(String(s.customer ?? '')); setNarration(`Manual invoice ${s.invoice_number}`); setBranch(s.branch ? String(s.branch) : '')
+      setItems([{ description: '', quantity: '1', unit_price: s.amount ? String(Number(s.amount)) : '', tax_rate: '0', income_account: withAccount ? defaultIncome : '' }])
+    }).catch((e) => setSubError(e.message))
+  }, [submissionId]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const d = edit.doc
     if (!d) return
@@ -104,14 +119,21 @@ export function InvoiceForm({ path, partyKind, kind, backTo, title }: {
 
   const { submit, busy, error } = useSubmit(
     (idempotency_key) =>
-      edit.save({ kind, party: Number(party), date, narration, ...(edit.id && dueDate && dueDate >= date ? { due_date: dueDate } : {}), items: items.map(({ item, income_account, ...rest }) => ({ ...rest, item: item ? Number(item) : null, ...(withAccount ? { income_account: income_account ? Number(income_account) : null } : {}) })), idempotency_key, branch: branch ? Number(branch) : null, original: kind === 'return' ? Number(original) : undefined, billable_expenses: billed.length ? billed : undefined }),
-    (doc: any) => { toast.success(edit.id ? edit.done(doc) : `${doc.number} posted`); nav(backTo) },
+      edit.save({ kind, party: Number(party), date, narration, ...(sub ? { submission: sub.id } : {}), ...(edit.id && dueDate && dueDate >= date ? { due_date: dueDate } : {}), items: items.map(({ item, income_account, ...rest }) => ({ ...rest, item: item ? Number(item) : null, ...(withAccount ? { income_account: income_account ? Number(income_account) : null } : {}) })), idempotency_key, branch: branch ? Number(branch) : null, original: kind === 'return' ? Number(original) : undefined, billable_expenses: billed.length ? billed : undefined }),
+    (doc: any) => { toast.success(edit.id ? edit.done(doc) : sub ? `${doc.number} posted and submission ${sub.invoice_number} marked processed` : `${doc.number} posted`); nav(sub ? '/submissions' : backTo) },
   )
 
   return (
     <form className={`${withAccount ? 'max-w-5xl' : 'max-w-4xl'} space-y-4`} onSubmit={(e) => { e.preventDefault(); submit() }}>
       <PageHeader title={edit.id ? `Edit ${edit.doc?.number ?? ''}` : title} />
       <EditNotice edit={edit} />
+      {subError && <ErrorBox error={subError} />}
+      {sub && (
+        <Card className="space-y-1 !bg-indigo-50/70 text-sm text-indigo-900">
+          <p>Creating the invoice for submission <strong>{sub.invoice_number}</strong>: <strong>{sub.customer_name}</strong>, amount <strong>{amountText(sub.amount)}</strong>.</p>
+          <p>The invoice <strong>total must equal that amount</strong>. The line below starts with the amount and no tax: if the submitted amount includes tax, enter the amount before tax and the tax rate so that the total matches. Posting marks the submission processed.</p>
+        </Card>
+      )}
       <ErrorBox error={error} />
       <Card className="grid gap-3 sm:grid-cols-3">
         <Label text={partyKind === 'customer' ? 'Customer' : 'Supplier'}><PartySelect kind={partyKind} value={party} onChange={setParty} /></Label>
@@ -183,7 +205,7 @@ export function InvoiceForm({ path, partyKind, kind, backTo, title }: {
         </div>
       </Card>
       <div className="flex gap-2">
-        <Button disabled={busy || !edit.ready || (withAccount && (!incomeAccounts || !incomeAccounts.length))}>{busy ? 'Saving…' : edit.id ? 'Save changes' : 'Post'}</Button>
+        <Button disabled={busy || !edit.ready || (!!submissionId && !sub) || (withAccount && (!incomeAccounts || !incomeAccounts.length))}>{busy ? 'Saving…' : edit.id ? 'Save changes' : 'Post'}</Button>
         <Button type="button" variant="ghost" onClick={() => nav(backTo)}>Cancel</Button>
       </div>
     </form>
