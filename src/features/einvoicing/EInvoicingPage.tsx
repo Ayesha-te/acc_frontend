@@ -88,6 +88,7 @@ function Centre() {
         {can('einvoicing', 'create') && <><Button onClick={() => setDialog('queue')}>Send an invoice</Button><Button variant="ghost" onClick={() => setDialog('receive')}>Record incoming</Button></>}
       </Card>
       <ErrorBox error={list.error} />
+      <h2 className="text-base font-bold text-slate-900">Recent transactions</h2>
       <Card className="overflow-x-auto !p-0">
         <table className="w-full min-w-[900px] text-sm">
           <thead><tr className="bg-slate-50 text-left"><th className="px-4 py-3">Invoice</th><th className="px-4 py-3">Type</th><th className="px-4 py-3">Customer / supplier</th><th className="px-4 py-3">Date</th><th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">ASP · Delivery · FTA</th></tr></thead>

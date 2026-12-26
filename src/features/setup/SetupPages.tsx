@@ -228,7 +228,7 @@ export function AccountsPage() {
 }
 
 export function OrganizationsPage() {
-  const { orgs: list, refreshOrgs, selectOrg } = useAuth()
+  const { orgs: list, refreshOrgs, selectOrg, isAdmin } = useAuth()
   const [editing, setEditing] = useState<any>(null)
   const toast = useToast()
   const [name, setName] = useState('')
@@ -242,13 +242,13 @@ export function OrganizationsPage() {
     <div className="max-w-2xl">
       <PageHeader title="Organizations" subtitle="Each organization keeps completely separate accounting data" />
       <ErrorBox error={error} />
-      <Card className="mb-4">
+      {isAdmin ? <Card className="mb-4">
         <form className="flex flex-wrap items-end gap-3" onSubmit={add}>
           <div className="min-w-[14rem] flex-1"><Label text="New organization name"><Input value={name} onChange={(e) => setName(e.target.value)} required /></Label></div>
           <div className="w-28"><Label text="Currency" hint="3-letter code"><Input value={currency} maxLength={3} minLength={3} onChange={(e) => setCurrency(e.target.value)} required /></Label></div>
           <Button>Create organization</Button>
         </form>
-      </Card>
+      </Card> : <p className="mb-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Organizations are created by your administrator.</p>}
       <Card className="p-0">
         <ul>{list.map((o) => (
           <li key={o.id} className="flex items-center justify-between border-t border-slate-100 px-4 py-3 first:border-t-0">
@@ -258,7 +258,7 @@ export function OrganizationsPage() {
         {editing && <EditModal title={`Edit ${editing.name}`} record={editing} onClose={() => setEditing(null)}
           onSave={async (patch) => { await resource('organizations').update(editing.id, patch); await refreshOrgs(); toast.success('Organization updated') }}
           fields={[{ key: 'name', label: 'Name', required: true }, { key: 'legal_name', label: 'Legal name' }]} />}
-        {!list.length && <EmptyState title="No organizations yet" text="Create your first one above to unlock the rest of the app." />}
+        {!list.length && <EmptyState title="No organizations yet" text="Ask your administrator to create or add you to one." />}
       </Card>
     </div>
   )

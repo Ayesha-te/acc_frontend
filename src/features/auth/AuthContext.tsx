@@ -1,5 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react'
 import { session } from '../../api/client'
+import { api } from '../../api/client'
 import { auth, orgs, Org } from '../../api/endpoints'
 
 type Ctx = {
@@ -7,6 +8,7 @@ type Ctx = {
   orgs: Org[]
   org: Org | null
   ready: boolean
+  isAdmin: boolean
   login(u: string, p: string): Promise<void>
   logout(): Promise<void>
   selectOrg(id: number): void
@@ -20,8 +22,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [list, setList] = useState<Org[]>([])
   const [orgId, setOrgId] = useState(session.orgId)
   const [ready, setReady] = useState(!session.token)
+  const [isAdmin, setIsAdmin] = useState(false)
 
   const refreshOrgs = useCallback(async () => {
+    await api<{ is_platform_admin?: boolean }>('/auth/me/').then((m) => setIsAdmin(!!m.is_platform_admin)).catch(() => undefined)
     const r = await orgs.list()
     setList(r.results)
     if (!r.results.some((o) => String(o.id) === session.orgId)) {
@@ -64,6 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     authed,
     orgs: list,
     ready,
+    isAdmin,
     org: list.find((o) => String(o.id) === orgId) ?? null,
     async login(u, p) {
       session.token = (await auth.login(u, p)).token
@@ -77,6 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         session.token = null
         session.orgId = null
         setList([])
+        setIsAdmin(false)
         setAuthed(false)
       }
     },

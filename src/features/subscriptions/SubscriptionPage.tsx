@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthContext'
 
 export type MySub = {
   subscribed: boolean; message?: string; plan_name?: string; billing_period?: string; effective_status?: string; current_period_end?: string; price?: string; currency?: string
-  features?: { key: string; label: string }[]; limits?: { invoices_per_month: number | null; users: number | null }; usage?: { invoices_this_month: number; users: number }; warning?: string
+  features?: { key: string; label: string }[]; limits?: { invoices_per_month: number | null; users: number | null }; usage?: { invoices_this_month: number; users: number }; warning?: string; is_trial?: boolean; priority_support?: boolean; payments?: { amount: string; currency: string; paid_on: string; reference: string; valid_until: string }[]
 }
 export const mySubscription = () => api<MySub>('/subscription/')
 const TONE: Record<string, string> = { active: 'paid', grace: 'pending', expired: 'overdue', suspended: 'overdue', cancelled: 'overdue' }
@@ -25,10 +25,11 @@ export function SubscriptionPage() {
         <>
           <div className="grid gap-3 sm:grid-cols-3">
             <KpiCard label="Plan" icon="file" tone="violet" value={data.plan_name} foot={<span>{data.billing_period} · {data.currency} {data.price}</span>} />
-            <KpiCard label="Status" icon="checkCircle" tone="green" value={<Badge value={data.effective_status ?? ''} tone={TONE[data.effective_status ?? ''] ?? 'pending'} />} foot={<span>Covered until {data.current_period_end}</span>} />
+            <KpiCard label="Status" icon="checkCircle" tone="green" value={<Badge value={`${data.effective_status ?? ''}${data.is_trial ? ' (trial)' : ''}`} tone={TONE[data.effective_status ?? ''] ?? 'pending'} />} foot={<span>Covered until {data.current_period_end}</span>} />
             <KpiCard label="Users" icon="users" tone="amber" value={`${data.usage?.users} / ${data.limits?.users ?? '∞'}`} foot={<span>Invoices this month: {data.usage?.invoices_this_month} / {data.limits?.invoices_per_month ?? '∞'}</span>} />
           </div>
-          <Card><CardTitle title="Included" /><ul className="grid gap-1 text-sm sm:grid-cols-2">{data.features?.map((f) => <li key={f.key}>✓ {f.label}</li>)}</ul></Card>
+          <Card><CardTitle title="Included" /><ul className="grid gap-1 text-sm sm:grid-cols-2">{data.features?.map((f) => <li key={f.key}>✓ {f.label}</li>)}</ul>{data.priority_support && <p className="mt-3 text-xs text-slate-500">Priority support is recorded as part of your plan. Its terms and contact channel are agreed with your administrator; the software itself has no support desk.</p>}</Card>
+          {!!data.payments?.length && <Card><CardTitle title="Payments recorded" /><ul className="divide-y divide-slate-100 text-sm">{data.payments.map((p, i) => <li key={i} className="flex justify-between py-2"><span>{p.paid_on}{p.reference && ` · ${p.reference}`}</span><span>{p.currency} {p.amount} · covers until {p.valid_until}</span></li>)}</ul></Card>}
         </>
       )}
     </div>

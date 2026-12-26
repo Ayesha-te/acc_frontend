@@ -6,7 +6,7 @@ import { Dashboard } from './features/dashboard/Dashboard'
 import { useAuth, useCan } from './features/auth/AuthContext'
 import { AcceptInvitePage } from './features/users/AcceptInvitePage'
 import { ResetPasswordPage } from './features/auth/ResetPasswordPage'
-import { PlatformSubscriptionsPage } from './features/subscriptions/PlatformSubscriptionsPage'
+import { AdminApp, PendingApproval } from './features/admin/AdminPages'
 import { SubscriptionPage } from './features/subscriptions/SubscriptionPage'
 import { EInvoicingPage } from './features/einvoicing/EInvoicingPage'
 import { AllocationPage } from './features/submissions/AllocationPage'
@@ -55,13 +55,18 @@ const productionCols: Column[] = [
 ]
 
 export default function App() {
-  const { authed, ready, org } = useAuth()
+  const { authed, ready, org, isAdmin, orgs: orgList } = useAuth()
   const can = useCan() // before any early return (hook order must not change between renders)
   // Public: invitation links work whether or not someone is signed in on this browser.
   if (window.location.pathname === '/accept-invite') return <AcceptInvitePage />
   if (window.location.pathname === '/reset-password') return <ResetPasswordPage />
   if (!authed) return <LoginPage />
   if (!ready) return <div className="p-8 text-slate-500">Loading…</div>
+  const inAdmin = window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/')
+  if (inAdmin) return isAdmin ? <AdminApp /> : <Navigate to="/" replace />
+  if (isAdmin && !org) { window.history.replaceState(null, '', '/admin'); return <AdminApp /> } // an administrator with no organization of their own
+  if (org && ((org.approval_status && org.approval_status !== 'approved') || org.activation_pending)) return <PendingApproval org={org} />
+  if (!org && orgList.length === 0 && !isAdmin) return <PendingApproval org={null} />
   // Sales accounts get their own small application: none of the accounting routes below exist for them.
   if (org?.role === 'sales') return <SalesPortal />
   /** canWrite / canVoid props for a register of one permission module */
@@ -78,7 +83,6 @@ export default function App() {
             <Route path="sales" element={<SalesInvoicesPage key={k} />} />
             <Route path="submissions" element={<SubmissionsPage key={k} />} />
             <Route path="settings/subscription" element={<SubscriptionPage key={k} />} />
-            <Route path="platform/subscriptions" element={<PlatformSubscriptionsPage key={k} />} />
             <Route path="einvoicing" element={<EInvoicingPage key={k} />} />
             <Route path="submissions/allocation" element={<AllocationPage key={k} />} />
             <Route path="sales/new" element={<InvoiceForm path="sales/invoices" partyKind="customer" kind="invoice" backTo="/sales" title="New sales invoice" />} />

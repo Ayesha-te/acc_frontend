@@ -6,7 +6,6 @@ import { SubmissionBell } from '../features/submissions/shared'
 import { money, todayDubai } from '../lib/format'
 import { Icon, IconName } from './icons'
 import { Button, Modal, useDismiss } from './ui'
-import { api } from '../api/client'
 import { SubscriptionBanner } from '../features/subscriptions/SubscriptionPage'
 
 type NavItem = [to: string, label: string, icon: IconName]
@@ -24,7 +23,7 @@ const nav: NavGroup[] = [
     ['/reports/aging', 'Aging', 'clock'], ['/reports/vendor', 'Vendor report', 'users'], ['/reports/sales-summary', 'Sales summary', 'barChart'], ['/reports/vat-summary', 'VAT summary', 'pieChart'], ['/reports/vat-return', 'VAT return worksheet', 'file']] },
   { group: 'Stock & production', icon: 'box', items: [['/inventory/items', 'Items', 'box'], ['/inventory/stock', 'Stock on hand', 'box'], ['/inventory/valuation', 'Valuation', 'barChart'], ['/inventory/production', 'Production', 'settings']] },
   { group: 'Van loading', icon: 'truck', items: [['/dispatch/loads', 'Van loads', 'truck'], ['/dispatch/vehicles', 'Vehicles', 'truck']] },
-  { group: 'Setup', icon: 'settings', items: [['/parties', 'Customers & suppliers', 'users'], ['/accounts', 'Chart of accounts', 'ledger'], ['/settings/tax-rates', 'Tax rates', 'pieChart'], ['/settings/branches', 'Branches', 'building'], ['/settings/period-lock', 'Period lock', 'clock'], ['/settings/approvals', 'Approvals', 'checkCircle'], ['/settings/users', 'Users & permissions', 'users'], ['/settings/subscription', 'Subscription', 'file']] },
+  { group: 'Setup', icon: 'settings', items: [['/parties', 'Customers & suppliers', 'users'], ['/accounts', 'Chart of accounts', 'ledger'], ['/settings/tax-rates', 'Tax rates', 'pieChart'], ['/settings/branches', 'Branches', 'building'], ['/settings/period-lock', 'Period lock', 'clock'], ['/settings/approvals', 'Approvals', 'checkCircle'], ['/settings/users', 'Users & permissions', 'users']] },
 ]
 
 /** Permission module each page belongs to (the server enforces the same; this only hides what would be refused). */
@@ -166,7 +165,7 @@ function Notifications({ orgId }: { orgId: number }) {
 }
 
 function UserMenu({ onShortcuts }: { onShortcuts(): void }) {
-  const { org, logout } = useAuth()
+  const { org, logout, isAdmin } = useAuth()
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   const ref = useDismiss(open, close)
@@ -185,6 +184,7 @@ function UserMenu({ onShortcuts }: { onShortcuts(): void }) {
             {org && <div className="text-xs capitalize text-slate-500">Role: {org.role} · {org.base_currency}</div>}
           </div>
           <div className="my-1 h-px bg-slate-100" />
+          {isAdmin && <Link to="/admin" role="menuitem" onClick={close} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"><Icon name="settings" size={17} />Administration</Link>}
           <Link to="/organizations" role="menuitem" onClick={close} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"><Icon name="building" size={16} />Manage organizations</Link>
           <button type="button" role="menuitem" onClick={() => { close(); onShortcuts() }} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"><Icon name="keyboard" size={16} />Keyboard shortcuts</button>
           <button type="button" role="menuitem" onClick={logout} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-rose-600 hover:bg-rose-50"><Icon name="logout" size={16} />Sign out</button>
@@ -281,14 +281,12 @@ export function Layout() {
   const [palette, setPalette] = useState(false)
   const [shortcuts, setShortcuts] = useState(false)
   const can = useCan()
-  const [platformAdmin, setPlatformAdmin] = useState(false)
-  useEffect(() => { api<{ is_platform_admin?: boolean }>('/auth/me/').then((m) => setPlatformAdmin(!!m.is_platform_admin)).catch(() => undefined) }, [])
   const canWrite = !!org && quick.some(([to]) => can(moduleOf(to), 'create'))
   // Pages the member may view. Banking also needs an unrestricted role (bank data spans every branch).
   const groups = useMemo(() => nav
     .filter(({ group }) => group !== 'Banking' || org?.role === 'owner' || org?.role === 'admin')
     .map((g) => ({ ...g, items: g.items.filter(([to]) => to === '/' || can(moduleOf(to), 'view')) }))
-    .filter((g) => g.items.length).concat(platformAdmin ? [{ group: 'Platform', icon: 'building' as IconName, items: [['/platform/subscriptions', 'Subscriptions (platform)', 'file'] as [string, string, IconName]] }] : []), [org?.role, org?.permissions, platformAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
+    .filter((g) => g.items.length), [org?.role, org?.permissions]) // eslint-disable-line react-hooks/exhaustive-deps
   const crumb = findNav(pathname, groups)
   const mainRef = useRef<HTMLElement>(null)
   useEffect(() => { setMenuOpen(false); mainRef.current?.scrollTo?.({ top: 0 }) }, [pathname]) // close the mobile menu after navigating

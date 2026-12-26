@@ -22,6 +22,7 @@ export function PlatformSubscriptionsPage() {
   const [editing, setEditing] = useState<Plan | null>(null)
   const [assign, setAssign] = useState<{ id: number; name: string; current?: Sub } | null>(null)
   const [hist, setHist] = useState<Sub | null>(null)
+  const [pay, setPay] = useState<Sub | null>(null)
   const plans = useFetch(() => api<Plan[]>('/plans/'), [version])
   const features = useFetch(() => api<{ key: string; label: string }[]>('/plans/features/'), [])
   const list = useFetch(() => api<Listing>(`${BASE}/`), [version])
@@ -46,7 +47,7 @@ export function PlatformSubscriptionsPage() {
             <div key={p.id} className="rounded-2xl bg-slate-50 p-4 text-sm">
               <div className="flex items-center justify-between font-bold">{p.name}<Badge value={p.pricing_status === 'proposed' ? 'Proposed' : 'Confirmed'} tone={p.pricing_status === 'proposed' ? 'pending' : 'paid'} /></div>
               <div className="text-2xl font-extrabold">{p.currency} {p.monthly_price}<span className="text-sm font-normal text-slate-500"> / month · {p.annual_price} / year</span></div>
-              <div className="text-slate-600">Invoices/month: {p.max_invoices_per_month ?? 'unlimited'} · Users: {p.max_users ?? 'unlimited'}{!p.is_active && ' · inactive'}</div>
+              <div className="text-slate-600">Invoices/month: {p.max_invoices_per_month ?? (p.pricing_status === 'proposed' ? 'not set' : 'unlimited')} · Users: {p.features.includes('multiple_users') ? (p.max_users ?? (p.pricing_status === 'proposed' ? 'not set' : 'unlimited')) : '1'}{!p.is_active && ' · inactive'}</div>
               <div className="mt-1 text-xs text-slate-500">{p.features.join(', ')}</div>
               <Button className="mt-2" variant="ghost" onClick={() => setEditing(p)}>Edit</Button>
             </div>
@@ -66,7 +67,7 @@ export function PlatformSubscriptionsPage() {
                 <td className="px-4 py-3">{s.usage.users} · {s.usage.invoices_this_month}</td>
                 <td className="space-x-1 whitespace-nowrap px-4 py-3 text-right">
                   <Button variant="ghost" onClick={() => setAssign({ id: s.organization, name: s.organization_name, current: s })}>Change plan</Button>
-                  <Button variant="ghost" onClick={() => act(s.organization, 'renew', { note: 'Renewed by platform administrator' })}>Renew</Button>
+                  <Button variant="ghost" onClick={() => setPay(s)}>Record payment</Button>
                   {s.status === 'suspended' || s.status === 'cancelled' ? <Button variant="ghost" onClick={() => act(s.organization, 'set-status', { status: 'active' })}>Reactivate</Button> : <Button variant="ghost" onClick={() => act(s.organization, 'set-status', { status: 'suspended' })}>Suspend</Button>}
                   <Button variant="ghost" onClick={() => setHist(s)}>History</Button>
                 </td>
@@ -82,10 +83,11 @@ export function PlatformSubscriptionsPage() {
         </table>
         {list.loading && !list.data && <Spinner />}
       </Card>
-      <p className="text-xs text-slate-500">No payments are taken by the software. Record the payment reference in the renewal note; payment-provider fields exist on each subscription for a future integration.</p>
+      <p className="text-xs text-slate-500">No payments are taken by the software. When money arrives (bank transfer, cash, cheque), use Record payment: it stores the amount and reference and extends the subscription by one billing period.</p>
       {editing && plans.data && <PlanEditor plan={editing} features={features.data ?? []} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setVersion((v) => v + 1) }} />}
       {assign && plans.data && <AssignDialog target={assign} plans={plans.data.filter((p) => p.is_active)} onClose={() => setAssign(null)} onDone={() => { setAssign(null); setVersion((v) => v + 1) }} />}
       {hist && <History sub={hist} onClose={() => setHist(null)} />}
+      {pay && <PaymentDialog sub={pay} onClose={() => setPay(null)} onDone={() => { setPay(null); setVersion((v) => v + 1) }} />}
     </div>
   )
 }
@@ -150,5 +152,41 @@ function History({ sub, onClose }: { sub: Sub; onClose(): void }) {
         {h.data?.map((e) => <li key={e.id}><div className="font-medium capitalize">{e.action.replace('_', ' ')}{e.to_plan_name ? ` → ${e.to_plan_name}` : ''}{e.from_plan_name ? ` (from ${e.from_plan_name})` : ''}</div>{e.note && <div className="text-slate-600">{e.note}</div>}<div className="text-xs text-slate-400">{formatDubai(e.created_at)}{e.actor_name ? ` · ${e.actor_name}` : ' · system'}</div></li>)}
       </ol>
     </Drawer>
+  )
+}
+
+
+type Pay = { id: number; amount: string; currency: string; method: string; reference: string; paid_on: string; period_end: string; recorded_by: string | null }
+
+function PaymentDialog({ sub, onClose, onDone }: { sub: Sub; onClose(): void; onDone(): void }) {
+  const toast = useToast()
+  const [v, setV] = useState({ amount: sub.price, paid_on: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' }), method: 'Bank transfer', reference: '' })
+  const [error, setError] = useState<string | null>(null)
+  const history = useFetch(() => api<Pay[]>(`${BASE}/${sub.organization}/payments/`), [])
+  const set = (k: string) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value })
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setError(null)
+    try { await post(`${sub.organization}/record-payment/`, v); toast.success('Payment recorded'); onDone() } catch (err: any) { setError(err.message) }
+  }
+  return (
+    <Modal title={`Record payment: ${sub.organization_name}`} onClose={onClose}>
+      <form className="space-y-3" onSubmit={submit}>
+        <ErrorBox error={error} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Label text={`Amount (${sub.currency})`}><Input type="number" step="0.01" min="0" value={v.amount} onChange={set('amount')} required /></Label>
+          <Label text="Date received"><Input type="date" value={v.paid_on} onChange={set('paid_on')} required /></Label>
+          <Label text="Method"><Input value={v.method} onChange={set('method')} /></Label>
+          <Label text="Reference"><Input value={v.reference} onChange={set('reference')} /></Label>
+        </div>
+        <p className="text-xs text-slate-500">Extends the subscription by one {sub.billing_period} period (currently covered until {sub.current_period_end}).</p>
+        <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button>Record payment</Button></div>
+      </form>
+      {!!history.data?.length && (
+        <div className="mt-4 border-t border-slate-100 pt-3 text-sm">
+          <div className="mb-1 font-semibold">Earlier payments</div>
+          <ul className="space-y-1">{history.data.map((p) => <li key={p.id} className="flex justify-between"><span>{p.paid_on} · {p.method} {p.reference}</span><span>{p.currency} {p.amount} → {p.period_end}</span></li>)}</ul>
+        </div>
+      )}
+    </Modal>
   )
 }

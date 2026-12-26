@@ -46,8 +46,7 @@ export function UsersPage() {
 
   return (
     <div className="animate-fade-in">
-      <PageHeader title="Users & permissions" subtitle="Everyone who can work in this organization, and what each person may do"
-        actions={canManage && <Button onClick={() => setInviting(true)}><Icon name="plus" size={16} strokeWidth={2.4} />Invite user</Button>} />
+      <PageHeader title="Users & permissions" subtitle="New users are added by your administrator. You can change roles, permissions and access here." />
       <ErrorBox error={members.error ?? catalog.error} />
       <div className="mb-5 grid gap-4 sm:grid-cols-3">
         <KpiCard label="Members" icon="users" tone="violet" value={list.length} loading={members.loading && !members.data} />

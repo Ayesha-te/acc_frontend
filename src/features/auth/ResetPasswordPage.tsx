@@ -22,7 +22,7 @@ export function ResetPasswordPage() {
     <div className="flex min-h-screen items-center justify-center p-4">
       <Card className="w-full max-w-md !rounded-3xl !p-6">
         <h1 className="mb-1 text-lg font-bold text-slate-900">Choose a new password</h1>
-        {!uid || !token ? <ErrorBox error="This password link is incomplete. Ask your administrator for a new one." /> : done ? (
+        {!done && (!uid || !token) ? <ErrorBox error="This password link is incomplete. Ask your administrator for a new one." /> : done ? (
           <div className="space-y-3 text-sm"><p className="rounded-xl bg-emerald-50 p-3 text-emerald-800">Your password was changed.</p><Button className="w-full" onClick={() => window.location.replace('/')}>Go to sign in</Button></div>
         ) : (
           <form className="space-y-3" onSubmit={submit}>
