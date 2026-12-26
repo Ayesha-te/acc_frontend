@@ -7,6 +7,7 @@ import { money, periodPresets, todayDubai } from '../../lib/format'
 import { useFetch } from '../../lib/useFetch'
 import { useAuth, useCan } from '../auth/AuthContext'
 import { moduleOf } from '../../components/Layout'
+import { mySubscription } from '../subscriptions/SubscriptionPage'
 
 const icons: IconName[] = ['invoice', 'receipt', 'cart', 'payment', 'ledger', 'truck']
 const actions: [string, string, string][] = [
@@ -27,13 +28,16 @@ export function Dashboard() {
   const show = { reports: can('reports'), cash: can('chart_of_accounts'), sales: can('sales_invoices'), purchases: can('purchase_invoices') }
   const { data, loading, error } = useFetch(async () => {
     const skip = Promise.resolve(null)
+    // Widgets whose data needs a plan feature the organization does not have are left out, not requested (the server would answer 403).
+    const sub = await mySubscription().catch(() => null)
+    const has = (f: string) => !sub?.subscribed || !!sub.features?.some((x) => x.key === f)
     const [ar, ap, bal, pl, sales, purchases] = await Promise.all([
-      show.reports ? report('aging', { type: 'receivable', as_of: todayDubai() }) : skip,
-      show.reports ? report('aging', { type: 'payable', as_of: todayDubai() }) : skip,
-      show.cash ? api<any[]>('/accounts/balances/') : skip,
-      show.reports ? report('profit-loss', { date_from: month.from, date_to: month.to }) : skip,
-      show.sales ? documents('sales/invoices').list({ page_size: 5, kind: 'invoice' }) : skip,
-      show.purchases ? documents('purchases/invoices').list({ page_size: 5, kind: 'invoice' }) : skip,
+      show.reports && has('advanced_reports') ? report('aging', { type: 'receivable', as_of: todayDubai() }) : skip,
+      show.reports && has('advanced_reports') ? report('aging', { type: 'payable', as_of: todayDubai() }) : skip,
+      show.cash && has('full_accounting') ? api<any[]>('/accounts/balances/') : skip,
+      show.reports && has('full_accounting') ? report('profit-loss', { date_from: month.from, date_to: month.to }) : skip,
+      show.sales && has('basic_invoicing') ? documents('sales/invoices').list({ page_size: 5, kind: 'invoice' }) : skip,
+      show.purchases && has('purchases') ? documents('purchases/invoices').list({ page_size: 5, kind: 'invoice' }) : skip,
     ])
     const cash = bal ? bal.filter((b: any) => b.is_cash_bank).reduce((s: number, b: any) => s + Number(b.debit) - Number(b.credit), 0) : null
     return { ar, ap, cash, pl, sales: sales?.results ?? null, purchases: purchases?.results ?? null }

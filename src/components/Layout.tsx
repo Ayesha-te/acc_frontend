@@ -6,6 +6,8 @@ import { SubmissionBell } from '../features/submissions/shared'
 import { money, todayDubai } from '../lib/format'
 import { Icon, IconName } from './icons'
 import { Button, Modal, useDismiss } from './ui'
+import { api } from '../api/client'
+import { SubscriptionBanner } from '../features/subscriptions/SubscriptionPage'
 
 type NavItem = [to: string, label: string, icon: IconName]
 type NavGroup = { group: string; icon: IconName; items: NavItem[] }
@@ -17,11 +19,12 @@ const nav: NavGroup[] = [
   { group: 'Purchases', icon: 'cart', items: [['/purchases/orders', 'Purchase orders', 'cart'], ['/purchases', 'Purchase invoices', 'invoice'], ['/purchases/returns', 'Purchase returns', 'returns'], ['/payments', 'Payments (money out)', 'payment'], ['/credits/purchases', 'Supplier credits', 'credit'], ['/expenses', 'Expenses', 'expense'], ['/recurring-expenses', 'Recurring expenses', 'recurring']] },
   { group: 'Vouchers', icon: 'voucher', items: [['/vouchers/journal', 'Journal vouchers', 'ledger'], ['/vouchers/general', 'General vouchers', 'voucher'], ['/vouchers/contra', 'Contra (cash ⇄ bank)', 'bank'], ['/vouchers/opening', 'Opening balances', 'file']] },
   { group: 'Banking', icon: 'bank', items: [['/banking', 'Bank statements', 'bank'], ['/banking/rules', 'Bank rules', 'filter']] },
+  { group: 'E-Invoicing', icon: 'file', items: [['/einvoicing', 'E-Invoicing Centre', 'file']] },
   { group: 'Reports', icon: 'reports', items: [['/reports/profit-loss', 'Profit & Loss', 'reports'], ['/reports/balance-sheet', 'Balance Sheet', 'ledger'], ['/reports/trial-balance', 'Trial Balance', 'ledger'],
     ['/reports/aging', 'Aging', 'clock'], ['/reports/vendor', 'Vendor report', 'users'], ['/reports/sales-summary', 'Sales summary', 'barChart'], ['/reports/vat-summary', 'VAT summary', 'pieChart'], ['/reports/vat-return', 'VAT return worksheet', 'file']] },
   { group: 'Stock & production', icon: 'box', items: [['/inventory/items', 'Items', 'box'], ['/inventory/stock', 'Stock on hand', 'box'], ['/inventory/valuation', 'Valuation', 'barChart'], ['/inventory/production', 'Production', 'settings']] },
   { group: 'Van loading', icon: 'truck', items: [['/dispatch/loads', 'Van loads', 'truck'], ['/dispatch/vehicles', 'Vehicles', 'truck']] },
-  { group: 'Setup', icon: 'settings', items: [['/parties', 'Customers & suppliers', 'users'], ['/accounts', 'Chart of accounts', 'ledger'], ['/settings/tax-rates', 'Tax rates', 'pieChart'], ['/settings/branches', 'Branches', 'building'], ['/settings/period-lock', 'Period lock', 'clock'], ['/settings/approvals', 'Approvals', 'checkCircle'], ['/settings/users', 'Users & permissions', 'users']] },
+  { group: 'Setup', icon: 'settings', items: [['/parties', 'Customers & suppliers', 'users'], ['/accounts', 'Chart of accounts', 'ledger'], ['/settings/tax-rates', 'Tax rates', 'pieChart'], ['/settings/branches', 'Branches', 'building'], ['/settings/period-lock', 'Period lock', 'clock'], ['/settings/approvals', 'Approvals', 'checkCircle'], ['/settings/users', 'Users & permissions', 'users'], ['/settings/subscription', 'Subscription', 'file']] },
 ]
 
 /** Permission module each page belongs to (the server enforces the same; this only hides what would be refused). */
@@ -30,7 +33,7 @@ const PAGE_MODULE: [string, string][] = [
   ['/receipts', 'receipts'], ['/credits/sales', 'customer_credits'], ['/recurring-expenses', 'expenses'], ['/recurring', 'sales_invoices'],
   ['/purchases/orders', 'purchase_orders'], ['/purchases/returns', 'purchase_returns'], ['/purchases', 'purchase_invoices'],
   ['/payments', 'payments'], ['/credits/purchases', 'supplier_credits'], ['/expenses', 'expenses'], ['/vouchers', 'ledger'],
-  ['/banking', 'banking'], ['/reports', 'reports'], ['/inventory', 'inventory'], ['/dispatch', 'inventory'], ['/parties', 'contacts'],
+  ['/banking', 'banking'], ['/einvoicing', 'einvoicing'], ['/reports', 'reports'], ['/inventory', 'inventory'], ['/dispatch', 'inventory'], ['/parties', 'contacts'],
   ['/accounts', 'chart_of_accounts'], ['/settings/users', 'users'], ['/settings', 'settings'], ['/', 'dashboard'],
 ]
 export const moduleOf = (path: string) => (PAGE_MODULE.find(([p]) => (p === '/' ? path === '/' : path === p || path.startsWith(p + '/'))) ?? [, 'dashboard'])[1] as string
@@ -278,12 +281,14 @@ export function Layout() {
   const [palette, setPalette] = useState(false)
   const [shortcuts, setShortcuts] = useState(false)
   const can = useCan()
+  const [platformAdmin, setPlatformAdmin] = useState(false)
+  useEffect(() => { api<{ is_platform_admin?: boolean }>('/auth/me/').then((m) => setPlatformAdmin(!!m.is_platform_admin)).catch(() => undefined) }, [])
   const canWrite = !!org && quick.some(([to]) => can(moduleOf(to), 'create'))
   // Pages the member may view. Banking also needs an unrestricted role (bank data spans every branch).
   const groups = useMemo(() => nav
     .filter(({ group }) => group !== 'Banking' || org?.role === 'owner' || org?.role === 'admin')
     .map((g) => ({ ...g, items: g.items.filter(([to]) => to === '/' || can(moduleOf(to), 'view')) }))
-    .filter((g) => g.items.length), [org?.role, org?.permissions]) // eslint-disable-line react-hooks/exhaustive-deps
+    .filter((g) => g.items.length).concat(platformAdmin ? [{ group: 'Platform', icon: 'building' as IconName, items: [['/platform/subscriptions', 'Subscriptions (platform)', 'file'] as [string, string, IconName]] }] : []), [org?.role, org?.permissions, platformAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
   const crumb = findNav(pathname, groups)
   const mainRef = useRef<HTMLElement>(null)
   useEffect(() => { setMenuOpen(false); mainRef.current?.scrollTo?.({ top: 0 }) }, [pathname]) // close the mobile menu after navigating
@@ -335,7 +340,7 @@ export function Layout() {
           {canWrite && <QuickCreate />}
           <UserMenu onShortcuts={() => setShortcuts(true)} />
         </header>
-        <main ref={mainRef} className="min-w-0 flex-1 px-4 py-5 md:px-8 md:py-6"><Outlet /></main>
+        <main ref={mainRef} className="min-w-0 flex-1 px-4 py-5 md:px-8 md:py-6">{org && <SubscriptionBanner />}<Outlet /></main>
       </div>
 
       {palette && <CommandPalette groups={org ? groups : []} canWrite={canWrite} onClose={() => setPalette(false)} />}
