@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import { AuditList, AuditRow } from '../../components/EditHistory'
 import { Button, Card, DateRange, Drawer, EmptyState, ErrorBox, Input, Label, PageHeader, Pagination, SearchInput, Select, Spinner } from '../../components/ui'
@@ -29,7 +29,7 @@ export function SubmissionsPage() {
   const reset = () => setPage(1)
   return (
     <div>
-      <PageHeader title="Sales submissions" subtitle="Invoices sent by the sales team. Enter the real invoice as usual, then link it here." />
+      <PageHeader title="Sales submissions" subtitle="Invoices sent by the sales team. Process creates and posts the sales invoice automatically." />
       <Card className="mb-4 flex flex-wrap items-center gap-2">
         <SearchInput className="min-w-[12rem] flex-1" placeholder="Search invoice number…" aria-label="Search invoice number" value={search} onChange={(e) => { setSearch(e.target.value); reset() }} />
         <Select className="!w-40" aria-label="Status" value={status} onChange={(e) => { setStatus(e.target.value); reset() }}>
@@ -73,9 +73,8 @@ export function SubmissionsPage() {
 function ReviewDrawer({ row, onClose, onSaved }: { row: Submission; onClose(): void; onSaved(s: Submission): void }) {
   const can = useCan()
   const { org } = useAuth()
-  const navigate = useNavigate()
   const toast = useToast()
-  const canCreateInvoice = can('sales_submissions', 'edit') && can('sales_invoices', 'create')
+  const canProcess = can('sales_submissions', 'edit') && can('sales_invoices', 'create')
   const canEdit = can('sales_submissions', 'edit')
   const canLink = canEdit && can('sales_invoices', 'view')
   const [feedback, setFeedback] = useState(row.feedback)
@@ -95,6 +94,14 @@ function ReviewDrawer({ row, onClose, onSaved }: { row: Submission; onClose(): v
       if (canLink && row.status !== 'rejected' && status !== 'rejected' && invoice !== String(row.sales_invoice ?? '')) body.sales_invoice = invoice ? Number(invoice) : null
       onSaved(await submissions.review(row.id, body))
       toast.success('Saved')
+    } catch (e: any) { setError(e.message) } finally { setBusy(false) }
+  }
+  const process = async () => {
+    setBusy(true); setError(null)
+    try {
+      const done = await submissions.process(row.id)
+      onSaved(done)
+      toast.success(`Processed: sales invoice ${done.sales_invoice_number} created and posted`)
     } catch (e: any) { setError(e.message) } finally { setBusy(false) }
   }
   return (
@@ -126,7 +133,7 @@ function ReviewDrawer({ row, onClose, onSaved }: { row: Submission; onClose(): v
               <Button disabled={busy} variant="ghost" onClick={() => save()}>Save</Button>
               {!final && row.status !== 'in_review' && <Button disabled={busy} variant="ghost" onClick={() => save('in_review')}>Start review</Button>}
               {!final && row.status === 'in_review' && <Button disabled={busy} variant="ghost" onClick={() => save('pending')}>Back to pending</Button>}
-              {!final && canCreateInvoice && <Button disabled={busy} onClick={() => navigate(`/sales/new?submission=${row.id}`)}>Create sales invoice</Button>}
+              {!final && canProcess && <Button disabled={busy} onClick={process}>Process (create and post invoice)</Button>}
               {!final && <Button disabled={busy} variant="ghost" onClick={() => save('processed')}>Mark processed without invoice</Button>}
               {!final && <Button disabled={busy || !feedback.trim()} variant="danger" onClick={() => save('rejected')}>Reject</Button>}
             </div>

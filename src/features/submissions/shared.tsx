@@ -33,6 +33,7 @@ export const submissions = {
   create: (file: File, fields: Record<string, string>) => apiUpload<Submission>('/sales-submissions/', file, fields),
   review: (id: number, body: Record<string, unknown>) => api<Submission>(`/sales-submissions/${id}/review/`, { method: 'POST', body }),
   options: (q: string) => api<{ salespeople: { id: number; name: string }[]; customers: { id: number; name: string }[]; invoices: { id: number; number: string; party: string; date: string; total: string }[] }>('/sales-submissions/reviewer-options/', { query: { q } }),
+  process: (id: number) => api<Submission>(`/sales-submissions/${id}/process/`, { method: 'POST', body: {} }),
   get: (id: number) => api<Submission>(`/sales-submissions/${id}/`),
   portal: () => api<PortalInfo>('/sales-submissions/portal/'),
   cancelNumber: (reason: string) => api<{ number: number }>('/sales-submissions/cancel-number/', { method: 'POST', body: { reason } }),
