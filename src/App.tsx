@@ -19,6 +19,7 @@ import { LoadForm, LoadsPage, VehiclesPage } from './features/dispatch/DispatchP
 import { ItemsPage, ProductionForm, StockPage } from './features/inventory/InventoryPages'
 import { AgingPage, BalanceSheetPage, ProfitLossPage, SalesSummaryPage, TrialBalancePage, VatReturnPage, VatSummaryPage, VendorReportPage } from './features/reports/ReportPages'
 import { InvoiceForm } from './features/sales/DocumentForm'
+import { ItemMasterPage } from './features/inventory/ItemMasterPage'
 import { SalesInvoicesPage } from './features/sales/SalesInvoicesPage'
 import { AccountsPage, ApprovalSettingsPage, BranchesPage, OrganizationsPage, PartiesPage, PeriodLockPage, TaxRatesPage } from './features/setup/SetupPages'
 import { CashForm } from './features/treasury/CashForm'
@@ -131,6 +132,8 @@ export default function App() {
             <Route path="reports/vat-summary" element={<VatSummaryPage key={k} />} />
             <Route path="reports/vat-return" element={<VatReturnPage key={k} />} />
             <Route path="inventory/valuation" element={<ValuationPage key={k} />} />
+            <Route path="inventory/raw-materials" element={<ItemMasterPage key={`raw-${k}`} kind="raw_material" />} />
+            <Route path="inventory/finished-goods" element={<ItemMasterPage key={`finished-${k}`} kind="finished_good" />} />
             <Route path="inventory/items" element={<ItemsPage key={k} />} />
             <Route path="inventory/stock" element={<StockPage key={k} />} />
             <Route path="inventory/production" element={<Register key={k} title="Production" subtitle="Raw materials consumed to make finished goods" path="inventory/production" columns={productionCols} createTo="/inventory/production/new" createLabel="New production run" {...p('inventory')} />} />

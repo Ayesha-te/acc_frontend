@@ -14,6 +14,7 @@ type NavGroup = { group: string; icon: IconName; items: NavItem[] }
 // Same routes as before; only grouped with icons. Order and permissions are unchanged.
 const nav: NavGroup[] = [
   { group: '', icon: 'home', items: [['/', 'Dashboard', 'home']] },
+  { group: 'Inventory', icon: 'box', items: [['/inventory/raw-materials', 'Raw materials', 'box'], ['/inventory/finished-goods', 'Finished goods', 'box']] },
   { group: 'Sales', icon: 'invoice', items: [['/sales/quotes', 'Quotes', 'quote'], ['/sales/orders', 'Sales orders', 'orders'], ['/sales', 'Sales invoices', 'invoice'], ['/sales/returns', 'Sales returns', 'returns'], ['/submissions', 'Sales submissions', 'file'], ['/submissions/allocation', 'Invoice number allocation', 'invoice'], ['/receipts', 'Receipts (money in)', 'receipt'], ['/credits/sales', 'Customer credits', 'credit'], ['/recurring', 'Recurring invoices', 'recurring']] },
   { group: 'Purchases', icon: 'cart', items: [['/purchases/orders', 'Purchase orders', 'cart'], ['/purchases', 'Purchase invoices', 'invoice'], ['/purchases/returns', 'Purchase returns', 'returns'], ['/payments', 'Payments (money out)', 'payment'], ['/credits/purchases', 'Supplier credits', 'credit'], ['/expenses', 'Expenses', 'expense'], ['/recurring-expenses', 'Recurring expenses', 'recurring']] },
   { group: 'Vouchers', icon: 'voucher', items: [['/vouchers/journal', 'Journal vouchers', 'ledger'], ['/vouchers/general', 'General vouchers', 'voucher'], ['/vouchers/contra', 'Contra (cash ⇄ bank)', 'bank'], ['/vouchers/opening', 'Opening balances', 'file']] },
@@ -199,7 +200,7 @@ function Sidebar({ groups, collapsed, onToggle, mobile, onCloseMobile }: { group
   const { pathname } = useLocation()
   const active = findNav(pathname, groups)
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
-    try { return JSON.parse(store.get('nav.groups') ?? '') } catch { return { Sales: true, Purchases: true } }
+    try { return JSON.parse(store.get('nav.groups') ?? '') } catch { return { Inventory: true, Sales: true, Purchases: true } }
   })
   const isOpen = (g: string) => !g || openGroups[g] || active?.group.group === g
   const toggleGroup = (g: string) => setOpenGroups((s) => { const n = { ...s, [g]: !isOpen(g) }; store.set('nav.groups', JSON.stringify(n)); return n })

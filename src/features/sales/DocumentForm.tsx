@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api } from '../../api/client'
-import { Account, accounts, documents, resource } from '../../api/endpoints'
-import { useAuth, useCan } from '../auth/AuthContext'
+import { Account, documents } from '../../api/endpoints'
+import { ItemSelect, OTHER, useItems } from '../../components/ItemSelect'
 import { Button, Card, ErrorBox, Input, Label, PageHeader, Select } from '../../components/ui'
 import { BranchSelect } from '../../components/BranchSelect'
 import { PartySelect } from '../../components/PartySelect'
@@ -30,14 +29,14 @@ export function InvoiceForm({ path, partyKind, kind, backTo, title }: {
 }) {
   const nav = useNavigate()
   const toast = useToast()
-  const { org } = useAuth()
-  const canViewSettings = useCan()('settings', 'view')
   const isSales = path === 'sales/invoices'
-  // Sales invoice lines credit a chosen income account; returns keep posting to Sales Returns. Sales descriptions are optional.
-  const withAccount = isSales && kind === 'invoice'
+  // Invoice lines can name an item (sales: a finished good; purchases: a raw material or finished good), which moves stock.
+  // Sales lines may leave it out. A purchase line is either an item or "Other" with a typed description.
+  // Sales revenue posts to the organization's income account (Sales Revenue), chosen by the server. Sales descriptions are optional.
+  const salesInvoice = isSales && kind === 'invoice'
+  const purchaseInvoice = !isSales && kind === 'invoice'
   const descOptional = isSales
-  const [incomeAccounts, setIncomeAccounts] = useState<Account[] | null>(null)
-  const defaultIncome = org?.effective_income_account ? String(org.effective_income_account) : ''
+  const itemList = useItems()
   const rates = useTaxRates().data
   const [party, setParty] = useState('')
   const [date, setDate] = useState(todayDubai())
@@ -53,27 +52,10 @@ export function InvoiceForm({ path, partyKind, kind, backTo, title }: {
     setBranch(d.branch ? String(d.branch) : ''); setOriginal(d.original ? String(d.original) : '')
     setItems(d.items.map((l: any) => ({
       description: l.description ?? '', quantity: String(Number(l.quantity)), unit_price: String(Number(l.unit_price)), tax_rate: String(Number(l.tax_rate)),
-      item: l.item ? String(l.item) : undefined, income_account: withAccount ? String(l.income_account ?? defaultIncome) : '',
+      item: l.item ? String(l.item) : purchaseInvoice && l.description ? OTHER : undefined, income_account: salesInvoice && l.income_account ? String(l.income_account) : '',  // kept as posted when editing
     })))
   }, [edit.doc]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [items, setItems] = useState<Item[]>([blank(withAccount ? defaultIncome : '')])
-  useEffect(() => {
-    if (!withAccount) return
-    accounts.list().then((a) => {
-      const list = eligibleIncome(a)
-      setIncomeAccounts(list)
-      // preselect the default on lines that have no account yet (only if it is in the list)
-      const def = canViewSettings
-        ? list.some((x) => String(x.id) === defaultIncome) ? defaultIncome : list[0] ? String(list[0].id) : ''
-        : ''
-      setItems((its) => its.map((it) => (it.income_account ? it : { ...it, income_account: def })))
-    }).catch(() => setIncomeAccounts([]))
-  }, [withAccount, defaultIncome, canViewSettings])
-  // Stock items can be linked to lines only once inventory costing is on (the server enforces this too).
-  const [stockItems, setStockItems] = useState<{ id: number; name: string; sku: string }[]>([])
-  useEffect(() => {
-    api<{ enabled: boolean }>('/inventory/costing/').then(async (s) => { if (s.enabled) setStockItems(await resource<any>('inventory/items').list({ is_active: 'true' })) }).catch(() => setStockItems([]))
-  }, [])
+  const [items, setItems] = useState<Item[]>([blank()])
   // Sales invoices can pick up posted billable expenses of the chosen customer (charged once, at cost).
   const [billableList, setBillableList] = useState<{ id: number; number: string; total: string; narration: string }[]>([])
   const [billed, setBilled] = useState<number[]>([])
@@ -104,12 +86,12 @@ export function InvoiceForm({ path, partyKind, kind, backTo, title }: {
 
   const { submit, busy, error } = useSubmit(
     (idempotency_key) =>
-      edit.save({ kind, party: Number(party), date, narration, ...(edit.id && dueDate && dueDate >= date ? { due_date: dueDate } : {}), items: items.map(({ item, income_account, ...rest }) => ({ ...rest, item: item ? Number(item) : null, ...(withAccount ? { income_account: income_account ? Number(income_account) : null } : {}) })), idempotency_key, branch: branch ? Number(branch) : null, original: kind === 'return' ? Number(original) : undefined, billable_expenses: billed.length ? billed : undefined }),
+      edit.save({ kind, party: Number(party), date, narration, ...(edit.id && dueDate && dueDate >= date ? { due_date: dueDate } : {}), items: items.map(({ item, income_account, ...rest }) => ({ ...rest, item: item && item !== OTHER ? Number(item) : null, ...(salesInvoice && income_account ? { income_account: Number(income_account) } : {}) })), idempotency_key, branch: branch ? Number(branch) : null, original: kind === 'return' ? Number(original) : undefined, billable_expenses: billed.length ? billed : undefined }),
     (doc: any) => { toast.success(edit.id ? edit.done(doc) : `${doc.number} posted`); nav(backTo) },
   )
 
   return (
-    <form className={`${withAccount ? 'max-w-5xl' : 'max-w-4xl'} space-y-4`} onSubmit={(e) => { e.preventDefault(); submit() }}>
+    <form className={`${salesInvoice ? 'max-w-5xl' : 'max-w-4xl'} space-y-4`} onSubmit={(e) => { e.preventDefault(); submit() }}>
       <PageHeader title={edit.id ? `Edit ${edit.doc?.number ?? ''}` : title} />
       <EditNotice edit={edit} />
       <ErrorBox error={error} />
@@ -131,41 +113,41 @@ export function InvoiceForm({ path, partyKind, kind, backTo, title }: {
         <div className="sm:col-span-3"><Label text="Narration"><Input value={narration} onChange={(e) => setNarration(e.target.value)} /></Label></div>
       </Card>
       <Card className="space-y-2">
-        {withAccount && incomeAccounts && !incomeAccounts.length && (
-          <ErrorBox error="There are no active income accounts. Add one under Setup → Chart of accounts before creating an invoice." />)}
         <div className="hidden grid-cols-12 gap-2 text-xs font-medium text-slate-500 sm:grid">
-          {withAccount && <span className="col-span-3">Income account</span>}
-          <span className={withAccount ? 'col-span-3' : 'col-span-4'}>Description{descOptional && <span className="font-normal text-slate-400"> (optional)</span>}</span>
-          <span className={withAccount ? 'col-span-1' : 'col-span-2'}>Qty</span><span className="col-span-2">Unit price</span><span className={withAccount ? 'col-span-2' : 'col-span-3'}>Tax</span>
+          {salesInvoice && <span className="col-span-3">Finished good <span className="font-normal text-slate-400">(optional)</span></span>}
+          <span className={salesInvoice ? 'col-span-3' : 'col-span-4'}>{purchaseInvoice ? 'Raw material / finished good' : <>Description{descOptional && <span className="font-normal text-slate-400"> (optional)</span>}</>}</span>
+          <span className={salesInvoice ? 'col-span-1' : 'col-span-2'}>Qty</span><span className="col-span-2">Unit price</span><span className={salesInvoice ? 'col-span-2' : 'col-span-3'}>Tax</span>
         </div>
         {items.map((it, i) => (
           <div key={i} className="grid grid-cols-12 gap-2 border-b border-slate-100 pb-2 last:border-0 sm:border-0 sm:pb-0">
-            {withAccount && (
+            {salesInvoice && (
               <div className="col-span-12 sm:col-span-3">
-                <Select value={it.income_account ?? ''} onChange={(e) => set(i, { income_account: e.target.value })}
-                  required={canViewSettings} aria-label="Income account" disabled={!incomeAccounts}>
-                  {!canViewSettings && <option value="">Organization default</option>}
-                  {!incomeAccounts && <option value="">Loading…</option>}
-                  {incomeAccounts?.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
-                </Select>
+                <ItemSelect items={itemList} kinds={['finished_good']} value={it.item ?? ''} emptyLabel="No item (service / other)"
+                  onChange={(value, picked) => set(i, { item: value || undefined, ...(picked && (!it.description || itemList?.some((x) => x.name === it.description)) ? { description: picked.name } : {}) })} />
               </div>
             )}
-            <div className={`col-span-12 space-y-1 ${withAccount ? 'sm:col-span-3' : 'sm:col-span-4'}`}>
-              <Input placeholder={descOptional ? 'Description (optional)' : 'Description'} value={it.description} onChange={(e) => set(i, { description: e.target.value })} required={!descOptional} aria-label="Description" />
-              {stockItems.length > 0 && (
-                <Select value={it.item ?? ''} onChange={(e) => { const s = stockItems.find((x) => String(x.id) === e.target.value); set(i, { item: e.target.value, ...(s && !it.description ? { description: s.name } : {}) }) }} aria-label="Stock item">
-                  <option value="">Not a stock item</option>{stockItems.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.sku})</option>)}
-                </Select>)}
+            <div className={`col-span-12 space-y-1 ${salesInvoice ? 'sm:col-span-3' : 'sm:col-span-4'}`}>
+              {purchaseInvoice ? (
+                <>
+                  <ItemSelect items={itemList} kinds={['raw_material', 'finished_good']} value={it.item ?? ''} required allowOther
+                    onChange={(value, picked) => set(i, { item: value || undefined, description: picked?.name ?? '' })} />
+                  {it.item === OTHER && <Input placeholder="Description" value={it.description} onChange={(e) => set(i, { description: e.target.value })} required aria-label="Description" />}
+                </>
+              ) : (
+                <Input placeholder={descOptional ? 'Description (optional)' : 'Description'} value={it.description} onChange={(e) => set(i, { description: e.target.value })} required={!descOptional} aria-label="Description" />
+              )}
+              {kind === 'return' && (
+                <ItemSelect items={itemList} kinds={isSales ? ['finished_good'] : ['raw_material', 'finished_good']} value={it.item ?? ''} emptyLabel="Not a stock item"
+                  onChange={(value, picked) => set(i, { item: value || undefined, ...(picked && !it.description ? { description: picked.name } : {}) })} />
+              )}
             </div>
-            <Input className={`col-span-4 ${withAccount ? 'sm:col-span-1' : 'sm:col-span-2'}`} type="number" step="any" min="0" value={it.quantity} onChange={(e) => set(i, { quantity: e.target.value })} required aria-label="Quantity" placeholder="Qty" />
+            <Input className={`col-span-4 ${salesInvoice ? 'sm:col-span-1' : 'sm:col-span-2'}`} type="number" step="any" min="0" value={it.quantity} onChange={(e) => set(i, { quantity: e.target.value })} required aria-label="Quantity" placeholder="Qty" />
             <Input className="col-span-4 sm:col-span-2" type="number" step="any" min="0" value={it.unit_price} onChange={(e) => set(i, { unit_price: e.target.value })} required aria-label="Unit price" placeholder="Unit price" />
-            <div className={`col-span-8 ${withAccount ? 'sm:col-span-2' : 'sm:col-span-3'}`}><TaxSelect rates={rates} value={it.tax_rate} onChange={(v) => set(i, { tax_rate: v })} /></div>
+            <div className={`col-span-8 ${salesInvoice ? 'sm:col-span-2' : 'sm:col-span-3'}`}><TaxSelect rates={rates} value={it.tax_rate} onChange={(v) => set(i, { tax_rate: v })} /></div>
             <Button type="button" variant="ghost" className="col-span-1" disabled={items.length === 1} onClick={() => setItems(items.filter((_, j) => j !== i))} aria-label="Remove line">×</Button>
           </div>
         ))}
-        <Button type="button" variant="ghost" onClick={() => setItems([...items, blank(withAccount
-          ? canViewSettings ? (incomeAccounts?.some((a) => String(a.id) === defaultIncome) ? defaultIncome : incomeAccounts?.[0] ? String(incomeAccounts[0].id) : '') : ''
-          : '')])}>+ Add line</Button>
+        <Button type="button" variant="ghost" onClick={() => setItems([...items, blank()])}>+ Add line</Button>
         {billableList.length > 0 && (
           <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm">
             <p className="mb-1 font-medium">Billable expenses for this customer (added at cost, once)</p>
@@ -183,7 +165,7 @@ export function InvoiceForm({ path, partyKind, kind, backTo, title }: {
         </div>
       </Card>
       <div className="flex gap-2">
-        <Button disabled={busy || !edit.ready || (withAccount && (!incomeAccounts || !incomeAccounts.length))}>{busy ? 'Saving…' : edit.id ? 'Save changes' : 'Post'}</Button>
+        <Button disabled={busy || !edit.ready}>{busy ? 'Saving…' : edit.id ? 'Save changes' : 'Post'}</Button>
         <Button type="button" variant="ghost" onClick={() => nav(backTo)}>Cancel</Button>
       </div>
     </form>

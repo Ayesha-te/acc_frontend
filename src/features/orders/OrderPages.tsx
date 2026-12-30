@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { api } from '../../api/client'
 import { documents, resource } from '../../api/endpoints'
 import { BranchSelect } from '../../components/BranchSelect'
+import { ItemSelect, OTHER, useItems } from '../../components/ItemSelect'
 import { PartySelect } from '../../components/PartySelect'
 import { TaxSelect, useTaxRates } from '../../components/TaxSelect'
 import { Badge, Button, Card, EmptyState, ErrorBox, Input, Label, Modal, PageHeader, Select, Spinner } from '../../components/ui'
@@ -22,7 +22,7 @@ const orders = (k: OrderKind) => resource(META[k].path)
 
 type Item = { description: string; quantity: string; unit_price: string; tax_rate: string; item?: string }
 const blank = (): Item => ({ description: '', quantity: '1', unit_price: '', tax_rate: '0', item: '' })
-const payloadItems = (items: Item[]) => items.map(({ item, ...rest }) => ({ ...rest, item: item ? Number(item) : null }))
+const payloadItems = (items: Item[]) => items.map(({ item, ...rest }) => ({ ...rest, item: item && item !== OTHER ? Number(item) : null }))
 
 export function OrdersPage({ kind }: { kind: OrderKind }) {
   const m = META[kind]
@@ -140,18 +140,14 @@ export function OrderForm({ kind }: { kind: OrderKind }) {
   const [branch, setBranch] = useState('')
   const [narration, setNarration] = useState('')
   const [items, setItems] = useState<Item[]>([blank()])
+  const itemList = useItems()
   const [loading, setLoading] = useState(!!id)
   const [loadError, setLoadError] = useState<string | null>(null)
-  // Stock items can be linked to lines only once inventory costing is on (the server enforces this too).
-  const [stockItems, setStockItems] = useState<{ id: number; name: string; sku: string }[]>([])
-  useEffect(() => {
-    api<{ enabled: boolean }>('/inventory/costing/').then(async (s) => { if (s.enabled) setStockItems(await resource<any>('inventory/items').list({ is_active: 'true' })) }).catch(() => setStockItems([]))
-  }, [])
   useEffect(() => {
     if (!id) return
     documents(m.path).get(Number(id)).then((d) => {
       setParty(String(d.party)); setDate(d.date); setValidUntil(d.valid_until ?? ''); setBranch(d.branch ? String(d.branch) : ''); setNarration(d.narration)
-      setItems(d.items.map((i: any) => ({ description: i.description, quantity: String(i.quantity), unit_price: String(i.unit_price), tax_rate: String(i.tax_rate), item: i.item ? String(i.item) : '' })))
+      setItems(d.items.map((i: any) => ({ description: i.description, quantity: String(i.quantity), unit_price: String(i.unit_price), tax_rate: String(i.tax_rate), item: i.item ? String(i.item) : kind === 'purchase' && i.description ? OTHER : '' })))
     }).catch((e) => setLoadError(e.message)).finally(() => setLoading(false))
   }, [id, m.path])
 
@@ -179,16 +175,23 @@ export function OrderForm({ kind }: { kind: OrderKind }) {
       <Card className="space-y-2">
         {items.map((it, i) => (
           <div key={i} className="grid grid-cols-12 gap-2">
-            <Input className="col-span-12 sm:col-span-4" placeholder="Description" value={it.description} onChange={(e) => set(i, { description: e.target.value })} required />
+            {kind === 'purchase' ? (
+              <div className="col-span-12 space-y-1 sm:col-span-4">
+                <ItemSelect items={itemList} kinds={['raw_material', 'finished_good']} value={it.item ?? ''} required allowOther
+                  onChange={(value, picked) => set(i, { item: value, description: picked?.name ?? '' })} />
+                {it.item === OTHER && <Input placeholder="Description" value={it.description} onChange={(e) => set(i, { description: e.target.value })} required aria-label="Description" />}
+              </div>
+            ) : (
+              <Input className="col-span-12 sm:col-span-4" placeholder="Description" value={it.description} onChange={(e) => set(i, { description: e.target.value })} required />
+            )}
             <Input className="col-span-4 sm:col-span-2" type="number" step="any" min="0" value={it.quantity} onChange={(e) => set(i, { quantity: e.target.value })} required aria-label="Quantity" />
             <Input className="col-span-4 sm:col-span-2" type="number" step="any" min="0" value={it.unit_price} onChange={(e) => set(i, { unit_price: e.target.value })} required aria-label="Unit price" />
             <div className="col-span-8 sm:col-span-3"><TaxSelect rates={rates} value={it.tax_rate} onChange={(v) => set(i, { tax_rate: v })} /></div>
             <Button type="button" variant="ghost" className="col-span-1" disabled={items.length === 1} onClick={() => setItems(items.filter((_, j) => j !== i))} aria-label="Remove line">×</Button>
-            {stockItems.length > 0 && (
+            {kind !== 'purchase' && (
               <div className="col-span-12 sm:col-span-4">
-                <Select value={it.item ?? ''} onChange={(e) => { const s = stockItems.find((x) => String(x.id) === e.target.value); set(i, { item: e.target.value, ...(s && !it.description ? { description: s.name } : {}) }) }} aria-label="Stock item">
-                  <option value="">Not a stock item</option>{stockItems.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.sku})</option>)}
-                </Select>
+                <ItemSelect items={itemList} kinds={['finished_good']} value={it.item ?? ''} emptyLabel="No item (service / other)"
+                  onChange={(value, picked) => set(i, { item: value, ...(picked && !it.description ? { description: picked.name } : {}) })} />
               </div>)}
           </div>
         ))}
