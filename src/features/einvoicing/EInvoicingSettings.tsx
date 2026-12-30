@@ -45,7 +45,7 @@ export function EInvoicingSettings() {
     const fields = ['provider', 'environment', 'api_base_url', 'legal_name', 'legal_entity_type', 'trade_licence_no', 'licence_authority', 'trn', 'address_line', 'city', 'emirate', 'peppol_scheme', 'peppol_participant_id']
     run(() => call('save/', { ...Object.fromEntries(fields.map((f) => [f, cfg[f] ?? ''])), credentials: { api_key: apiKey, api_secret: apiSecret } }), 'Saved')
   }
-  const f = (k: string, text: string, hint?: string) => <Label text={text} hint={hint}><Input value={cfg[k] ?? ''} onChange={(e) => set(k, e.target.value)} /></Label>
+  const f = (k: string, text: string, hint?: string) => <Label text={text} hint={hint}><Input name={`einvoice-${k}`} autoComplete="off" value={cfg[k] ?? ''} onChange={(e) => set(k, e.target.value)} /></Label>
   return (
     <div className="space-y-4">
       <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
@@ -92,8 +92,8 @@ export function EInvoicingSettings() {
             <Label text="Environment"><Select value={cfg.environment ?? 'sandbox'} onChange={(e) => set('environment', e.target.value)}><option value="sandbox">Sandbox</option><option value="production">Production{data.production_enabled ? '' : ' (blocked)'}</option></Select></Label>
             {f('api_base_url', 'API address')}
             {f('peppol_scheme', 'Peppol scheme', 'As given by your ASP')}{f('peppol_participant_id', 'Peppol participant ID', 'Registered by your ASP for this company')}
-            <Label text="API key" hint={cfg.has_credentials ? 'Saved. Leave empty to keep it.' : undefined}><Input type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} /></Label>
-            <Label text="API secret" hint={cfg.has_credentials ? 'Saved. Leave empty to keep it.' : undefined}><Input type="password" autoComplete="off" value={apiSecret} onChange={(e) => setApiSecret(e.target.value)} /></Label>
+            <Label text="API key" hint={cfg.has_credentials ? 'Saved. Leave empty to keep it.' : undefined}><Input type="password" name="asp-api-key" autoComplete="new-password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} /></Label>
+            <Label text="API secret" hint={cfg.has_credentials ? 'Saved. Leave empty to keep it.' : undefined}><Input type="password" name="asp-api-secret" autoComplete="new-password" value={apiSecret} onChange={(e) => setApiSecret(e.target.value)} /></Label>
           </div>
           <p className="text-xs text-slate-500">Credentials are stored encrypted and are never shown again. Changing the identity or connection of a tested or active integration sends it back to testing. Integration status: <strong>{cfg.integration_status}</strong>.</p>
           <div className="flex justify-end"><Button disabled={busy}>Save settings</Button></div>

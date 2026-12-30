@@ -15,6 +15,7 @@ export type EInv = {
   attempts: number; next_retry_at: string | null; external_id: string; created_at: string
 }
 type Summary = { total: number; reported: number; pending: number; rejected: number; failed: number; received: number; outgoing: number; incoming: number; integration_status: string }
+type SalesDoc = { id: number; number: string; kind: 'invoice' | 'return'; date: string; party_name: string; total: string }
 type Event = { id: number; leg: string; status: string; message: string; actor_name: string | null; created_at: string }
 
 const STATUSES: [string, string][] = [['queued', 'Pending transmission'], ['transmitting', 'Transmitting'], ['sent', 'Sent to ASP'], ['delivered', 'Delivered'], ['reported', 'Reported to FTA'], ['rejected', 'Rejected'], ['failed', 'Failed'], ['received', 'Received']]
@@ -27,6 +28,7 @@ const api2 = {
   summary: () => api<Summary>('/einvoices/summary/'),
   events: (id: number) => api<Event[]>(`/einvoices/${id}/events/`),
   act: (id: number, what: 'retry' | 'refresh') => api<EInv>(`/einvoices/${id}/${what}/`, { method: 'POST', body: {} }),
+  salesDocs: (search: string) => api<Page<SalesDoc>>('/sales/invoices/', { query: { status: 'posted', search, page_size: 50 } }),
   queue: (sales_invoice: string) => api<EInv>('/einvoices/queue/', { method: 'POST', body: { sales_invoice } }),
   receive: (xml: string) => api<EInv>('/einvoices/receive/', { method: 'POST', body: { xml } }),
 }
@@ -155,16 +157,28 @@ function ActionDialog({ kind, onClose, onDone }: { kind: 'queue' | 'receive'; on
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [search, setSearch] = useState('')
+  const q = useDebounced(search)
+  const docs = useFetch(() => (kind === 'queue' ? api2.salesDocs(q) : Promise.resolve(null)), [kind, q])
   const go = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setError(null)
-    try { if (kind === 'queue') await api2.queue(value.trim()); else await api2.receive(value); toast.success(kind === 'queue' ? 'Queued for transmission' : 'Recorded'); onDone() } catch (err: any) { setError(err.message); setBusy(false) }
+    try { if (kind === 'queue') await api2.queue(value); else await api2.receive(value); toast.success(kind === 'queue' ? 'Queued for transmission' : 'Recorded'); onDone() } catch (err: any) { setError(err.message); setBusy(false) }
   }
   return (
     <Modal title={kind === 'queue' ? 'Send a sales invoice or credit note' : 'Record an incoming invoice'} onClose={onClose}>
       <form className="space-y-3" onSubmit={go}>
         <ErrorBox error={error} />
         {kind === 'queue'
-          ? <Label text="Sales invoice id" hint="The posted sales invoice (or return) to send. Open it in Sales invoices to find its id."><Input value={value} onChange={(e) => setValue(e.target.value)} inputMode="numeric" required /></Label>
+          ? <>
+              <SearchInput placeholder="Invoice number or customer…" aria-label="Search sales invoices" value={search} onChange={(e) => { setSearch(e.target.value); setValue('') }} />
+              <ErrorBox error={docs.error} />
+              <Label text="Sales invoice" hint="Posted sales invoices and returns. Search to find an older one.">
+                <Select value={value} onChange={(e) => setValue(e.target.value)} required>
+                  <option value="">{docs.loading ? 'Loading…' : docs.data?.results.length ? 'Choose an invoice…' : 'No posted invoices found'}</option>
+                  {docs.data?.results.map((d) => <option key={d.id} value={d.id}>{d.number}{d.kind === 'return' ? ' (return)' : ''} · {d.party_name} · {money(d.total)} · {d.date}</option>)}
+                </Select>
+              </Label>
+            </>
           : <Label text="Invoice XML (UBL)" hint="Paste the received UBL invoice or credit note."><textarea className="h-48 w-full rounded-xl border border-slate-200 p-2 font-mono text-xs" value={value} onChange={(e) => setValue(e.target.value)} required /></Label>}
         <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={busy || !value.trim()}>{busy ? 'Working…' : kind === 'queue' ? 'Send' : 'Record'}</Button></div>
       </form>
