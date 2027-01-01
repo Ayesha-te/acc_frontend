@@ -68,8 +68,7 @@ export function Dashboard() {
       {data && (
         <div className="space-y-6">
           {(data.pl || data.ar || data.cash !== null) && <div className="grid gap-5 lg:grid-cols-[1.2fr_2fr]">
-            {data.pl && <div className="bg-hero-violet relative overflow-hidden rounded-3xl p-6 shadow-card ring-1 ring-fuchsia-200/50">
-              <div className="pointer-events-none absolute -bottom-12 -right-10 h-40 w-60 rounded-full bg-violet-300/40 blur-2xl" />
+            {data.pl && <div className="bg-hero-violet relative overflow-hidden rounded-3xl p-6 shadow-card ring-1 ring-slate-200">
               <div className="relative">
                 <div className="flex items-center gap-2 text-[15px] font-semibold text-slate-700"><Icon name="reports" size={18} className="text-indigo-600" />Profit — {month.label.toLowerCase()}</div>
                 <div className={`mt-2 text-[34px] font-extrabold tracking-tight tabular-nums ${Number(data.pl.net_profit) < 0 ? 'text-red-600' : 'text-slate-900'}`}>{money(data.pl.net_profit)}</div>

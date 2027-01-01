@@ -6,7 +6,7 @@ import { useFetch } from '../../lib/useFetch'
 import { useToast } from '../../lib/toast'
 
 type Plan = { id: number; code: string; name: string; description: string; currency: string; monthly_price: string; annual_price: string; features: string[]; max_invoices_per_month: number | null; max_users: number | null; pricing_status: string; is_active: boolean; sort_order: number }
-type Sub = { organization: number; organization_name: string; plan: number; plan_name: string; billing_period: string; effective_status: string; status: string; current_period_end: string; price: string; currency: string; grace_days: number; usage: { invoices_this_month: number; users: number } }
+type Sub = { organization: number; organization_name: string; plan: number; plan_name: string; billing_period: string; effective_status: string; status: string; current_period_end: string; price: string; currency: string; grace_days: number; einvoicing_addon: boolean; usage: { invoices_this_month: number; users: number } }
 type Listing = { subscriptions: Sub[]; unrestricted: { id: number; name: string }[] }
 type Summary = { total: number; by_status: Record<string, number>; by_plan: Record<string, number>; expiring_within_14_days: string[]; unrestricted_organizations: number }
 type Ev = { id: number; action: string; from_plan_name: string | null; to_plan_name: string | null; note: string; actor_name: string | null; created_at: string }
@@ -126,10 +126,11 @@ function PlanEditor({ plan, features, onClose, onSaved }: { plan: Plan; features
 function AssignDialog({ target, plans, onClose, onDone }: { target: { id: number; name: string; current?: Sub }; plans: Plan[]; onClose(): void; onDone(): void }) {
   const [plan, setPlan] = useState(String(target.current?.plan ?? plans[0]?.id ?? ''))
   const [period, setPeriod] = useState(target.current?.billing_period ?? 'monthly')
+  const [einvoicing, setEinvoicing] = useState(!!target.current?.einvoicing_addon)
   const [error, setError] = useState<string | null>(null)
   const go = async (e: FormEvent) => {
     e.preventDefault()
-    try { await post(`${target.id}/${target.current ? 'change-plan' : 'assign'}/`, { plan, billing_period: period }); onDone() } catch (err: any) { setError(err.message) }
+    try { await post(`${target.id}/${target.current ? 'change-plan' : 'assign'}/`, { plan, billing_period: period, einvoicing }); onDone() } catch (err: any) { setError(err.message) }
   }
   return (
     <Modal title={`${target.current ? 'Change plan' : 'Assign a plan'}: ${target.name}`} onClose={onClose}>
@@ -138,6 +139,7 @@ function AssignDialog({ target, plans, onClose, onDone }: { target: { id: number
         {!target.current && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">From now on this organization is limited to what the plan includes. Check the plan first.</p>}
         <Label text="Plan"><Select value={plan} onChange={(e) => setPlan(e.target.value)}>{plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Label>
         <Label text="Billing period"><Select value={period} onChange={(e) => setPeriod(e.target.value)}><option value="monthly">Monthly</option><option value="annual">Annual</option></Select></Label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={einvoicing} onChange={(e) => setEinvoicing(e.target.checked)} />Include the e-invoicing add-on</label>
         <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button>Confirm</Button></div>
       </form>
     </Modal>

@@ -19,7 +19,6 @@ const nav: NavGroup[] = [
   { group: 'Purchases', icon: 'cart', items: [['/purchases/orders', 'Purchase orders', 'cart'], ['/purchases', 'Purchase invoices', 'invoice'], ['/purchases/returns', 'Purchase returns', 'returns'], ['/payments', 'Payments (money out)', 'payment'], ['/credits/purchases', 'Supplier credits', 'credit'], ['/expenses', 'Expenses', 'expense'], ['/recurring-expenses', 'Recurring expenses', 'recurring']] },
   { group: 'Vouchers', icon: 'voucher', items: [['/vouchers/journal', 'Journal vouchers', 'ledger'], ['/vouchers/general', 'General vouchers', 'voucher'], ['/vouchers/contra', 'Contra (cash ⇄ bank)', 'bank'], ['/vouchers/opening', 'Opening balances', 'file']] },
   { group: 'Banking', icon: 'bank', items: [['/banking', 'Bank statements', 'bank'], ['/banking/rules', 'Bank rules', 'filter']] },
-  { group: 'E-Invoicing', icon: 'file', items: [['/einvoicing', 'E-Invoicing Centre', 'file']] },
   { group: 'Reports', icon: 'reports', items: [['/reports/profit-loss', 'Profit & Loss', 'reports'], ['/reports/balance-sheet', 'Balance Sheet', 'ledger'], ['/reports/trial-balance', 'Trial Balance', 'ledger'],
     ['/reports/aging', 'Aging', 'clock'], ['/reports/vendor', 'Vendor report', 'users'], ['/reports/sales-summary', 'Sales summary', 'barChart'], ['/reports/vat-summary', 'VAT summary', 'pieChart'], ['/reports/vat-return', 'VAT return worksheet', 'file']] },
   { group: 'Stock & production', icon: 'box', items: [['/inventory/items', 'Items', 'box'], ['/inventory/stock', 'Stock on hand', 'box'], ['/inventory/valuation', 'Valuation', 'barChart'], ['/inventory/production', 'Production', 'settings']] },
@@ -33,7 +32,7 @@ const PAGE_MODULE: [string, string][] = [
   ['/receipts', 'receipts'], ['/credits/sales', 'customer_credits'], ['/recurring-expenses', 'expenses'], ['/recurring', 'sales_invoices'],
   ['/purchases/orders', 'purchase_orders'], ['/purchases/returns', 'purchase_returns'], ['/purchases', 'purchase_invoices'],
   ['/payments', 'payments'], ['/credits/purchases', 'supplier_credits'], ['/expenses', 'expenses'], ['/vouchers', 'ledger'],
-  ['/banking', 'banking'], ['/einvoicing', 'einvoicing'], ['/reports', 'reports'], ['/inventory', 'inventory'], ['/dispatch', 'inventory'], ['/parties', 'contacts'],
+  ['/banking', 'banking'], ['/reports', 'reports'], ['/inventory', 'inventory'], ['/dispatch', 'inventory'], ['/parties', 'contacts'],
   ['/accounts', 'chart_of_accounts'], ['/settings/users', 'users'], ['/settings', 'settings'], ['/', 'dashboard'],
 ]
 export const moduleOf = (path: string) => (PAGE_MODULE.find(([p]) => (p === '/' ? path === '/' : path === p || path.startsWith(p + '/'))) ?? [, 'dashboard'])[1] as string
@@ -215,7 +214,7 @@ function Sidebar({ groups, collapsed, onToggle, mobile, onCloseMobile }: { group
   const link = ([to, label, icon]: NavItem) => org ? (
     <NavLink key={to} to={to} end title={rail ? label : undefined}
       className={({ isActive }) => `group flex items-center gap-3 rounded-xl px-3 py-2 text-[14px] transition ${rail ? 'justify-center' : ''} ${isActive
-        ? 'bg-gradient-to-r from-violet-500 to-indigo-600 font-semibold text-white shadow-[0_8px_20px_-8px_rgb(139_92_246/0.9)] ring-1 ring-white/20'
+        ? 'bg-lime font-semibold text-ink'
         : 'text-violet-100/80 hover:bg-white/8 hover:text-white'}`}>
       <Icon name={icon} size={19} className="shrink-0" />{!rail && <span className="truncate">{label}</span>}
     </NavLink>
@@ -230,10 +229,8 @@ function Sidebar({ groups, collapsed, onToggle, mobile, onCloseMobile }: { group
     <aside id="app-menu" aria-label="Main navigation"
       className={`app-sidebar flex h-full flex-col text-white ${rail ? 'w-[84px]' : 'w-[270px]'} transition-[width] duration-200`}>
       <div className={`flex items-center gap-2.5 pb-4 pt-5 ${rail ? 'justify-center px-2' : 'px-4'}`}>
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-fuchsia-400 via-violet-500 to-indigo-600 shadow-lg ring-1 ring-white/20">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3 3 21h4.2l1.6-3.6h6.4L16.8 21H21zm-1.8 11.2L12 10l1.8 4.2z" fill="#fff" /></svg>
-        </span>
-        {!rail && <div className="min-w-0 flex-1"><div className="whitespace-nowrap text-[18px] font-bold leading-tight tracking-tight">Accounting Pro</div><div className="truncate text-[11px] text-violet-200/70">Business Accounting Suite</div></div>}
+        <img src="/favicon.svg" alt="Hisaab" width={38} height={38} className="shrink-0 rounded-[10px] ring-1 ring-white/25" />
+        {!rail && <div className="min-w-0 flex-1"><div className="whitespace-nowrap font-display text-[22px] font-bold leading-none tracking-tight">Hisaab</div><div className="mt-1 truncate text-[11px] text-violet-200/80">Accounting &amp; e-invoicing</div></div>}
         {mobile
           ? <button type="button" onClick={onCloseMobile} aria-label="Close menu" className="grid h-9 w-9 place-items-center rounded-full bg-white/10 hover:bg-white/20"><Icon name="x" size={18} /></button>
           : !rail && <button type="button" onClick={onToggle} aria-label="Collapse sidebar" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-violet-100 hover:bg-white/20"><Icon name="chevronsLeft" size={18} /></button>}
@@ -320,7 +317,7 @@ export function Layout() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-20 flex items-center gap-2 border-b border-white/60 bg-[#f7f5fe]/80 px-4 py-3 backdrop-blur-md sm:gap-3 md:px-8">
+        <header className="no-print sticky top-0 z-20 flex items-center gap-2 border-b border-slate-200 bg-paper/90 px-4 py-3 backdrop-blur-md sm:gap-3 md:px-8">
           <button type="button" className="grid h-10 w-10 place-items-center rounded-xl text-slate-700 hover:bg-white lg:hidden" aria-label="Open menu"
             aria-expanded={menuOpen} aria-controls="app-menu" onClick={() => setMenuOpen(true)}><Icon name="menu" size={22} /></button>
           <nav aria-label="Breadcrumb" className="min-w-0 flex-1 text-sm">

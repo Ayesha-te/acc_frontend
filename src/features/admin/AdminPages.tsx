@@ -5,6 +5,8 @@ import { Org } from '../../api/endpoints'
 import { Badge, Button, Card, CardTitle, ErrorBox, Input, KpiCard, Label, Modal, PageHeader, Select, Spinner, Tabs } from '../../components/ui'
 import { useFetch } from '../../lib/useFetch'
 import { useToast } from '../../lib/toast'
+import { ClientDetail, Clients } from './ClientPages'
+import { Brand } from '../../components/Brand'
 import { PlatformSubscriptionsPage } from '../subscriptions/PlatformSubscriptionsPage'
 import { useAuth } from '../auth/AuthContext'
 
@@ -24,9 +26,10 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen">
       <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col bg-indigo-950 p-4 text-white" aria-label="Administration menu">
-        <div className="mb-4 px-2"><div className="text-lg font-bold">Administration</div><div className="text-xs text-indigo-200">Platform administrators only</div></div>
+        <div className="mb-4 px-2"><Brand className="mb-3" /><div className="font-display text-lg font-bold">Administration</div><div className="text-xs text-indigo-200">Platform administrators only</div></div>
         <nav className="flex-1 space-y-1">
           <NavLink end to="/admin" className={active}>Overview</NavLink>
+          <NavLink to="/admin/clients" className={active}>Clients</NavLink>
           <NavLink to="/admin/organizations" className={active}>Organizations</NavLink>
           <NavLink to="/admin/users" className={active}>Users</NavLink>
           <NavLink to="/admin/administrators" className={active}>Administrators</NavLink>
@@ -46,6 +49,8 @@ export function AdminApp() {
     <Shell>
       <Routes>
         <Route path="/admin" element={<Overview />} />
+        <Route path="/admin/clients" element={<Clients />} />
+        <Route path="/admin/clients/:id" element={<ClientDetail />} />
         <Route path="/admin/organizations" element={<Organizations />} />
         <Route path="/admin/users" element={<Users />} />
         <Route path="/admin/administrators" element={<Administrators />} />

@@ -4,13 +4,11 @@ import { Badge, Button, Card, CardTitle, ErrorBox, Input, Label, Select, Spinner
 import { formatDubai } from '../../lib/format'
 import { useFetch } from '../../lib/useFetch'
 import { useToast } from '../../lib/toast'
-import { useAuth } from '../auth/AuthContext'
 
 type Stage = { stage: number; title: string; status: 'pending' | 'done'; note: string; completed_at: string | null; completed_by: string | null }
 type Cfg = Record<string, any>
 type State = { settings: Cfg; stages: Stage[]; providers: { code: string; label: string }[]; production_enabled: boolean; spec: { verified: boolean; customization_id: string; profile_id: string } }
 
-const call = (path: string, body: unknown = {}) => api<State>(`/einvoice-settings/${path}`, { method: 'POST', body })
 const HELP: Record<number, string> = {
   1: 'Done automatically: this company has an account in the software.',
   2: 'Save the tax profile below (trade licence, TRN/TIN, registered address), then confirm it.',
@@ -21,11 +19,12 @@ const HELP: Record<number, string> = {
   7: 'Switches e-invoicing on for this company. Production stays blocked until the installation is verified and certified.',
 }
 
-export function EInvoicingSettings() {
-  const { org } = useAuth()
+/** E-invoicing setup for one business, used by the platform team. `base` is that business's admin endpoint. */
+export function EInvoicingSettings({ base }: { base: string }) {
+  const call = (path: string, body: unknown = {}) => api<State>(`${base}${path}`, { method: 'POST', body })
   const toast = useToast()
   const [version, setVersion] = useState(0)
-  const { data, loading, error } = useFetch(() => api<State>('/einvoice-settings/'), [org?.id, version])
+  const { data, loading, error } = useFetch(() => api<State>(base), [base, version])
   const [form, setForm] = useState<Cfg | null>(null)
   const [apiKey, setApiKey] = useState('')
   const [apiSecret, setApiSecret] = useState('')
@@ -86,7 +85,7 @@ export function EInvoicingSettings() {
           </div>
         </Card>
         <Card className="space-y-3">
-          <CardTitle title="ASP connection" />
+          <CardTitle title="E-invoicing connection" />
           <div className="grid gap-3 sm:grid-cols-2">
             <Label text="Provider"><Select value={cfg.provider ?? ''} onChange={(e) => set('provider', e.target.value)}><option value="">None selected</option>{data.providers.map((p) => <option key={p.code} value={p.code}>{p.label}</option>)}</Select></Label>
             <Label text="Environment"><Select value={cfg.environment ?? 'sandbox'} onChange={(e) => set('environment', e.target.value)}><option value="sandbox">Sandbox</option><option value="production">Production{data.production_enabled ? '' : ' (blocked)'}</option></Select></Label>

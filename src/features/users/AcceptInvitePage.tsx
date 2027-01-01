@@ -32,10 +32,8 @@ export function AcceptInvitePage() {
     <div className="flex min-h-screen items-center justify-center p-4">
       <Card className="w-full max-w-md !rounded-3xl !p-6">
         <div className="mb-5 flex items-center gap-3">
-          <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-fuchsia-400 via-violet-500 to-indigo-600 text-white shadow-lg">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3 3 21h4.2l1.6-3.6h6.4L16.8 21H21zm-1.8 11.2L12 10l1.8 4.2z" fill="#fff" /></svg>
-          </span>
-          <div><div className="text-lg font-bold text-slate-900">Accounting Pro</div><div className="text-xs text-slate-500">Accept your invitation</div></div>
+          <img src="/favicon.svg" alt="" width={40} height={40} className="rounded-[10px]" />
+          <div><div className="text-lg font-bold text-slate-900">Hisaab</div><div className="text-xs text-slate-500">Accept your invitation</div></div>
         </div>
         {loading ? <Spinner /> : !info ? <ErrorBox error={error ?? 'This invitation link is invalid, expired or already used.'} /> : (
           <form className="space-y-3" onSubmit={submit}>

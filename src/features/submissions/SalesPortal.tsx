@@ -17,7 +17,7 @@ export function SalesPortal() {
   const navigate = useNavigate()
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-20 border-b border-white/60 bg-[#f7f5fe]/90 backdrop-blur-md">
+      <header className="sticky top-0 z-20 border-b border-white/60 bg-paper/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center gap-2 px-4 py-3">
           <div className="min-w-0 flex-1">
             <div className="truncate font-bold text-slate-900">Sales Portal</div>
@@ -51,7 +51,7 @@ function NextNumber({ info }: { info: PortalInfo }) {
   if (!info.managed) return null
   const exhausted = info.next_number === null
   return (
-    <div className="bg-hero-violet rounded-3xl p-5 shadow-card ring-1 ring-fuchsia-200/50">
+    <div className="bg-hero-violet rounded-3xl p-5 shadow-card ring-1 ring-slate-200">
       <div className="text-sm font-semibold text-slate-700">{exhausted ? 'No invoice numbers left' : 'Your next invoice number'}</div>
       <div className="mt-1 text-5xl font-extrabold tracking-tight text-indigo-800 tabular-nums sm:text-6xl" aria-live="polite">{exhausted ? '—' : info.next_number}</div>
       <div className="mt-2 text-sm text-slate-600">

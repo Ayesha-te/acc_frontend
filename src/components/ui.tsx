@@ -4,7 +4,7 @@ import { Icon, IconName } from './icons'
 
 type Variant = 'primary' | 'ghost' | 'danger' | 'subtle'
 const variants: Record<Variant, string> = {
-  primary: 'bg-btn-violet text-white shadow-[0_6px_16px_-6px_rgb(109_40_217/0.6)] hover:brightness-110 focus-visible:ring-indigo-500',
+  primary: 'bg-accent text-ink hover:bg-ink hover:text-white focus-visible:ring-forest',
   danger: 'bg-red-600 text-white shadow-sm hover:bg-red-700 focus-visible:ring-red-500',
   ghost: 'border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-indigo-200 hover:bg-indigo-50/60 hover:text-indigo-800 focus-visible:ring-indigo-500',
   subtle: 'text-indigo-700 hover:bg-indigo-50 focus-visible:ring-indigo-500',
@@ -12,7 +12,7 @@ const variants: Record<Variant, string> = {
 
 export const Button = ({ variant = 'primary', className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) => (
   <button {...p}
-    className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${className}`} />
+    className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${className}`} />
 )
 const field = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-400 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 disabled:bg-slate-100 disabled:text-slate-500'
 export const Input = (p: InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={`${field} ${p.className ?? ''}`} />
@@ -25,7 +25,7 @@ export const Label = ({ text, hint, children }: { text: string; hint?: string; c
   </label>
 )
 export const Card = ({ children, className = '' }: { children: ReactNode; className?: string }) => (
-  <div className={`rounded-2xl border border-white/70 bg-white/90 p-4 shadow-card ring-1 ring-slate-200/60 backdrop-blur-sm ${className}`}>{children}</div>
+  <div className={`rounded-xl border border-slate-200 bg-white p-4 shadow-card ${className}`}>{children}</div>
 )
 export const ErrorBox = ({ error }: { error: string | null }) =>
   error ? (
@@ -151,7 +151,7 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
     <div role="tablist" className="flex flex-wrap gap-1.5">
       {items.map((i) => (
         <button key={i.value} role="tab" type="button" aria-selected={value === i.value} onClick={() => onChange(i.value)}
-          className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${value === i.value ? 'bg-btn-violet text-white shadow-[0_6px_14px_-6px_rgb(109_40_217/0.7)]' : 'bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'}`}>
+          className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${value === i.value ? 'bg-btn-violet text-white' : 'bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'}`}>
           {i.label}{i.count != null && <span className="ml-1 tabular-nums opacity-80">({i.count})</span>}
         </button>
       ))}

@@ -9,6 +9,7 @@ import { PlanPicker } from '../auth/LoginPage'
 export function PayForPackage({ org, autoStart = false }: { org: Org; autoStart?: boolean }) {
   const [plan, setPlan] = useState(org.requested_plan ?? '')
   const [period, setPeriod] = useState(org.requested_billing_period || 'monthly')
+  const [einvoicing, setEinvoicing] = useState(!!org.requested_einvoicing)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const started = useRef(false)
@@ -18,7 +19,7 @@ export function PayForPackage({ org, autoStart = false }: { org: Org; autoStart?
     setBusy(true)
     session.orgId = String(org.id)
     try {
-      window.location.assign((await billing.checkout(plan, period)).url)
+      window.location.assign((await billing.checkout(plan, period, einvoicing && plan !== 'einvoicing')).url)
     } catch (e: any) { setError(e.message); setBusy(false) }
   }
   useEffect(() => {
@@ -30,7 +31,7 @@ export function PayForPackage({ org, autoStart = false }: { org: Org; autoStart?
   return (
     <div className="space-y-3">
       <ErrorBox error={error} />
-      <PlanPicker value={plan} period={period} onChange={setPlan} onPeriod={setPeriod} />
+      <PlanPicker value={plan} period={period} einvoicing={einvoicing} onChange={setPlan} onPeriod={setPeriod} onEinvoicing={setEinvoicing} />
       <Button className="w-full" onClick={pay} disabled={busy}>{busy ? 'Opening Stripe…' : 'Pay with Stripe'}</Button>
     </div>
   )
@@ -41,7 +42,7 @@ export function PaymentRequired({ org }: { org: Org }) {
   const { orgs, selectOrg, logout } = useAuth()
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
-      <Card className="w-full max-w-3xl space-y-3">
+      <Card className="w-full max-w-4xl space-y-3">
         <CardTitle title={`Pay for your package: ${org.name}`} />
         {new URLSearchParams(window.location.search).get('payment') === 'cancelled' && <p className="text-sm text-amber-700">The payment was cancelled. You have not been charged.</p>}
         {org.role === 'owner' ? <PayForPackage org={org} autoStart={sessionStorage.getItem('payNow') === '1'} />

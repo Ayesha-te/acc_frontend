@@ -9,7 +9,6 @@ import { ResetPasswordPage } from './features/auth/ResetPasswordPage'
 import { AdminApp, PendingApproval } from './features/admin/AdminPages'
 import { SubscriptionPage } from './features/subscriptions/SubscriptionPage'
 import { PaymentRequired, PaymentReturn } from './features/subscriptions/PaymentPages'
-import { EInvoicingPage } from './features/einvoicing/EInvoicingPage'
 import { AllocationPage } from './features/submissions/AllocationPage'
 import { UsersPage } from './features/users/UsersPage'
 import { voucherCreateAction } from './features/vouchers/permissions'
@@ -88,7 +87,6 @@ export default function App() {
             <Route path="sales" element={<SalesInvoicesPage key={k} />} />
             <Route path="submissions" element={<SubmissionsPage key={k} />} />
             <Route path="settings/subscription" element={<SubscriptionPage key={k} />} />
-            <Route path="einvoicing" element={<EInvoicingPage key={k} />} />
             <Route path="submissions/allocation" element={<AllocationPage key={k} />} />
             <Route path="sales/new" element={<InvoiceForm path="sales/invoices" partyKind="customer" kind="invoice" backTo="/sales" title="New sales invoice" />} />
             <Route path="sales/returns" element={<Register key={k} title="Sales returns" subtitle="Goods or amounts customers sent back" path="sales/invoices" columns={returnCols} extraQuery={{ kind: 'return' }} createTo="/sales/returns/new" createLabel="New return" {...p('sales_returns')} />} />

@@ -1,6 +1,6 @@
 import { api, apiDownload, apiOpenPdf, apiUpload, Page } from './client'
 
-export type Org = { id: number; name: string; approval_status?: string; approval_note?: string; activation_pending?: boolean; plan_hidden?: string[]; requested_plan?: string; requested_billing_period?: string; role: string; base_currency: string; books_locked_through: string | null; expense_approval_required?: boolean; bill_approval_required?: boolean; approval_min_amount?: string; default_income_account?: number | null; effective_income_account?: number | null; permissions?: Perms }
+export type Org = { id: number; name: string; approval_status?: string; approval_note?: string; activation_pending?: boolean; plan_hidden?: string[]; requested_plan?: string; requested_billing_period?: string; requested_einvoicing?: boolean; role: string; base_currency: string; books_locked_through: string | null; expense_approval_required?: boolean; bill_approval_required?: boolean; approval_min_amount?: string; default_income_account?: number | null; effective_income_account?: number | null; permissions?: Perms }
 /** Effective permissions in one organization: {module: [actions]} (the server enforces them; the UI only hides). */
 export type Perms = Record<string, string[]>
 export type LockChange = { id: number; at: string; old_value: string | null; new_value: string | null; source: string; reason: string; by: string | null }
@@ -10,12 +10,12 @@ export type FiscalClose = { id: number; year_start: string; year_end: string; ne
 
 export const auth = {
   login: (username: string, password: string) => api<{ token: string }>('/auth/login/', { method: 'POST', body: { username, password } }),
-  register: (body: Record<string, string>) => api<{ token: string }>('/auth/register/', { method: 'POST', body }),
+  register: (body: Record<string, string | boolean>) => api<{ token: string }>('/auth/register/', { method: 'POST', body }),
   logout: () => api('/auth/logout/', { method: 'POST' }),
 }
 /** Stripe payment for a package. Card details are only ever typed on Stripe's own page. */
 export const billing = {
-  checkout: (plan: string, billing_period: string) => api<{ url: string }>('/billing/checkout/', { method: 'POST', body: { plan, billing_period } }),
+  checkout: (plan: string, billing_period: string, einvoicing = false) => api<{ url: string }>('/billing/checkout/', { method: 'POST', body: { plan, billing_period, einvoicing } }),
   confirm: (session_id: string) => api<{ organization: number }>('/billing/confirm/', { method: 'POST', body: { session_id } }),
 }
 

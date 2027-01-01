@@ -21,7 +21,7 @@ type Summary = { rows: SummaryRow[]; totals: { invoices: number; sales_total: st
 
 const PAGE_SIZE = 10
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const COLORS = { paid: '#22c55e', settled: '#94a3b8', pending: '#8b5cf6', overdue: '#f59e0b' }
+const COLORS = { paid: '#22c55e', settled: '#94a3b8', pending: '#2a7057', overdue: '#f59e0b' }
 const n = (v: string | number | null | undefined) => Number(v ?? 0)
 const ymd = (y: number, m: number, d = 1) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 const effDue = (r: { due_date: string | null; date: string }) => r.due_date ?? r.date
@@ -57,6 +57,7 @@ export function SalesInvoicesPage() {
   const canEdit = can('sales_invoices', 'edit')
   const canReceive = can('receipts', 'create')
   const canExport = can('sales_invoices', 'export')
+  const canSendE = can('einvoicing', 'create') && !org?.plan_hidden?.includes('einvoicing')
   const cur = org?.base_currency ?? ''
   const cash = (v: number | string) => `${cur} ${money(v)}`.trim()
   /** Amount with the currency code as a small prefix (keeps big figures on one line). */
@@ -175,6 +176,7 @@ export function SalesInvoicesPage() {
     } catch (e: any) { toast.error(e.message) }
   }
   const viewPdf = (r: any) => apiOpenPdf(`/sales/invoices/${r.id}/pdf/`).catch((e) => toast.error(e.message))
+  const sendEInvoice = (r: any) => api('/einvoices/queue/', { method: 'POST', body: { sales_invoice: r.id } }).then(() => toast.success('E-invoice queued for sending')).catch((e) => toast.error(e.message))
 
   const exportCsv = async () => {
     setExporting(true)
@@ -229,8 +231,7 @@ export function SalesInvoicesPage() {
         <div className="min-w-0 space-y-5">
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 2xl:grid-cols-[1.15fr_1.3fr_1fr]">
             {/* Total invoiced hero */}
-            <div className="bg-hero-violet relative overflow-hidden rounded-3xl p-5 shadow-card ring-1 ring-fuchsia-200/50 md:col-span-2 2xl:col-span-1">
-              <div className="pointer-events-none absolute -bottom-10 -left-8 h-36 w-56 rounded-full bg-violet-300/40 blur-2xl" />
+            <div className="bg-hero-violet relative overflow-hidden rounded-3xl p-5 shadow-card ring-1 ring-slate-200 md:col-span-2 2xl:col-span-1">
               <InvoiceArt />
               <div className="relative flex h-full min-h-[11rem] flex-col justify-end pt-[6.5rem]">
                   <div className="text-[15px] font-semibold text-slate-700">Total Invoiced</div>
@@ -354,6 +355,7 @@ export function SalesInvoicesPage() {
                           <Dropdown label={`Actions for ${r.number}`} trigger={<Icon name="dots" size={20} strokeWidth={3} />} items={[
                             { label: 'View details', icon: 'eye', onClick: () => setOpen(r) },
                             { label: 'View PDF', icon: 'file', onClick: () => viewPdf(r) },
+                            { label: 'Send e-invoice', icon: 'invoice', onClick: () => sendEInvoice(r), hidden: !canSendE || r.status !== 'posted' },
                             { label: 'Edit', icon: 'quote', onClick: () => navigate(`/sales/new?edit=${r.id}`), hidden: !canEdit || r.status !== 'posted' },
                             { label: 'Receive payment', icon: 'receipt', onClick: () => navigate('/receipts/new'), hidden: !canReceive || st === 'paid' || r.status !== 'posted' },
                             { label: 'Void', icon: 'ban', danger: true, onClick: () => voidRow(r), hidden: !canVoid || r.status !== 'posted' },
@@ -383,7 +385,7 @@ export function SalesInvoicesPage() {
         <aside className="space-y-5">
           <div className="bg-hero-cta relative overflow-hidden rounded-3xl p-5 shadow-card ring-1 ring-indigo-200/60">
             {canWrite ? (
-              <Link to="/sales/new" className="bg-btn-violet flex items-center gap-3 rounded-2xl px-4 py-3.5 text-[17px] font-bold text-white shadow-[0_10px_24px_-10px_rgb(109_40_217/0.9)] transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+              <Link to="/sales/new" className="bg-btn-violet flex items-center gap-3 rounded-2xl px-4 py-3.5 text-[17px] font-bold text-white transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
                 <Icon name="plus" size={22} strokeWidth={2.4} />Create New Invoice
               </Link>
             ) : <div className="rounded-2xl bg-white/60 px-4 py-3 text-sm text-slate-600">View-only access: invoices can be created by accountants, admins and owners.</div>}
@@ -446,15 +448,15 @@ export function SalesInvoicesPage() {
 function InvoiceArt() {
   return (
     <svg viewBox="0 0 120 110" className="absolute left-3 top-3 h-24 w-28" aria-hidden="true">
-      <defs><linearGradient id="ia" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#ede9fe" /></linearGradient></defs>
+      <defs><linearGradient id="ia" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#eaf3ec" /></linearGradient></defs>
       <path d="M44 14l6-10M56 16l10-8M60 26l12-2" stroke="#f59e0b" strokeWidth="3" strokeLinecap="round" />
       <g transform="rotate(-12 60 60)">
-        <rect x="22" y="26" width="64" height="78" rx="8" fill="url(#ia)" stroke="#c4b5fd" strokeWidth="1.5" />
-        <text x="32" y="44" fontSize="10" fontWeight="800" fill="#6d28d9">INVOICE</text>
-        <rect x="32" y="52" width="40" height="4" rx="2" fill="#a78bfa" />
-        <rect x="32" y="62" width="44" height="3" rx="1.5" fill="#ddd6fe" />
-        <rect x="32" y="70" width="34" height="3" rx="1.5" fill="#ddd6fe" />
-        <path d="M58 92c4-6 8 4 12-2s6 0 8-2" stroke="#7c3aed" strokeWidth="2" fill="none" strokeLinecap="round" />
+        <rect x="22" y="26" width="64" height="78" rx="8" fill="url(#ia)" stroke="#b7d8c1" strokeWidth="1.5" />
+        <text x="32" y="44" fontSize="10" fontWeight="800" fill="#113c30">INVOICE</text>
+        <rect x="32" y="52" width="40" height="4" rx="2" fill="#4f927a" />
+        <rect x="32" y="62" width="44" height="3" rx="1.5" fill="#d8ebdd" />
+        <rect x="32" y="70" width="34" height="3" rx="1.5" fill="#d8ebdd" />
+        <path d="M58 92c4-6 8 4 12-2s6 0 8-2" stroke="#1c5843" strokeWidth="2" fill="none" strokeLinecap="round" />
       </g>
     </svg>
   )
@@ -465,10 +467,10 @@ function DocArt() {
   return (
     <svg viewBox="0 0 90 110" className="hidden h-28 w-20 shrink-0 sm:block xl:block" aria-hidden="true">
       <g transform="rotate(10 45 55)">
-        <rect x="16" y="10" width="60" height="84" rx="8" fill="#ddd6fe" />
-        <rect x="10" y="16" width="60" height="84" rx="8" fill="#fff" stroke="#c4b5fd" />
-        <rect x="20" y="30" width="36" height="5" rx="2.5" fill="#8b5cf6" />
-        {[44, 54, 64, 74].map((y) => <rect key={y} x="20" y={y} width={y === 74 ? 26 : 40} height="4" rx="2" fill="#c4b5fd" />)}
+        <rect x="16" y="10" width="60" height="84" rx="8" fill="#d8ebdd" />
+        <rect x="10" y="16" width="60" height="84" rx="8" fill="#fff" stroke="#b7d8c1" />
+        <rect x="20" y="30" width="36" height="5" rx="2.5" fill="#2a7057" />
+        {[44, 54, 64, 74].map((y) => <rect key={y} x="20" y={y} width={y === 74 ? 26 : 40} height="4" rx="2" fill="#b7d8c1" />)}
       </g>
     </svg>
   )

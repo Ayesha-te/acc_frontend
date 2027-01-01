@@ -30,14 +30,14 @@ export function BarChart({ data, height = 175, format = (v: number) => v.toLocal
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Bar chart">
         <defs>
           <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#8b5cf6" />
-            <stop offset="100%" stopColor="#c4b5fd" />
+            <stop offset="0%" stopColor="#2a7057" />
+            <stop offset="100%" stopColor="#b7d8c1" />
           </linearGradient>
         </defs>
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={padL} x2={W - 4} y1={y(t)} y2={y(t)} stroke="#ece9f7" strokeWidth={1} />
-            <text x={padL - 6} y={y(t) + 3.5} textAnchor="end" fontSize="9" fill="#6b6788">{compact(t)}</text>
+            <line x1={padL} x2={W - 4} y1={y(t)} y2={y(t)} stroke="#e4dfd1" strokeWidth={1} />
+            <text x={padL - 6} y={y(t) + 3.5} textAnchor="end" fontSize="9" fill="#58645e">{compact(t)}</text>
           </g>
         ))}
         {data.map((d, i) => {
@@ -49,7 +49,7 @@ export function BarChart({ data, height = 175, format = (v: number) => v.toLocal
               <rect x={cx - slot / 2} y={padT} width={slot} height={plotH} fill="transparent" />
               <rect x={cx - bw / 2} y={top} width={bw} height={Math.max(0, padT + plotH - top)} rx={4}
                 fill={`url(#${gid})`} opacity={hover === null || hover === i ? 1 : 0.55} className="transition-opacity" />
-              <text x={cx} y={H - 6} textAnchor="middle" fontSize="9.5" fill="#4b4766" fontWeight={500}>{d.label}</text>
+              <text x={cx} y={H - 6} textAnchor="middle" fontSize="9.5" fill="#35413b" fontWeight={500}>{d.label}</text>
             </g>
           )
         })}
@@ -73,7 +73,7 @@ export function Donut({ segments, center, sub, size = 132, thickness = 16 }: {
   let offset = 0
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${center} ${sub ?? ''}`} className="shrink-0">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#efecf8" strokeWidth={thickness} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#ece8dc" strokeWidth={thickness} />
       {total > 0 && segments.filter((s) => s.value > 0).map((s) => {
         const len = (s.value / total) * c
         const el = (
@@ -85,8 +85,8 @@ export function Donut({ segments, center, sub, size = 132, thickness = 16 }: {
         offset += len
         return el
       })}
-      <text x="50%" y="48%" textAnchor="middle" fontSize="22" fontWeight={800} fill="#1e1b3a">{center}</text>
-      {sub && <text x="50%" y="64%" textAnchor="middle" fontSize="11" fill="#6b6788">{sub}</text>}
+      <text x="50%" y="48%" textAnchor="middle" fontSize="22" fontWeight={800} fill="#15211c">{center}</text>
+      {sub && <text x="50%" y="64%" textAnchor="middle" fontSize="11" fill="#58645e">{sub}</text>}
     </svg>
   )
 }
