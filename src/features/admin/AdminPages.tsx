@@ -367,19 +367,16 @@ function AuditLog() {
   )
 }
 
-/** Signed in, but there is nothing usable yet: the organization is awaiting approval, was rejected, or the user has none. */
+/** Signed in, but there is nothing usable: the organization was declined, or the user has none. */
 export function PendingApproval({ org }: { org: Org | null }) {
   const { logout } = useAuth()
-  const rejected = org?.approval_status === 'rejected'
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
       <Card className="w-full max-w-md space-y-3 text-center">
-        <CardTitle title={org ? (rejected ? 'Registration not approved' : org.approval_status === 'approved' ? 'Waiting for activation' : 'Waiting for approval') : 'No organization yet'} />
+        <CardTitle title={org ? 'Organization not available' : 'No organization yet'} />
         <p className="text-sm text-slate-600">
-          {!org && 'Your account has no organization. Ask your administrator to add you to one.'}
-          {org && !rejected && org.approval_status === 'approved' && <>Your organization <b>{org.name}</b> is approved. Its plan is activated once your administrator records your payment or authorises a trial; you can use it then.</>}
-          {org && !rejected && org.approval_status !== 'approved' && <>Your organization <b>{org.name}</b> is waiting for administrator approval. You will be able to use it as soon as it is approved.</>}
-          {org && rejected && <>Your organization <b>{org.name}</b> was not approved{org.approval_note ? `: ${org.approval_note}` : '.'}</>}
+          {!org && 'Your account is not linked to an organization.'}
+          {org && <>Your organization <b>{org.name}</b> cannot be used{org.approval_note ? `: ${org.approval_note}` : '.'}</>}
         </p>
         <Button variant="ghost" onClick={logout}>Sign out</Button>
       </Card>

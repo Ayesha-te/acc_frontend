@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react'
-import { api } from '../../api/client'
+import { api, session } from '../../api/client'
 import { auth } from '../../api/endpoints'
 import { Button, Card, ErrorBox, Input, Label } from '../../components/ui'
 import { useFetch } from '../../lib/useFetch'
@@ -8,7 +8,7 @@ import { useAuth } from './AuthContext'
 type PublicPlan = { code: string; name: string; description: string; currency: string; monthly_price: string; annual_price: string; features: { key: string; label: string }[]; pricing_confirmed: boolean }
 
 /** The price list exactly as stored (an administrator edits it). "Priority support" is only a recorded entitlement, never a promised service level. */
-function PlanPicker({ value, period, onChange, onPeriod }: { value: string; period: string; onChange(code: string): void; onPeriod(p: string): void }) {
+export function PlanPicker({ value, period, onChange, onPeriod }: { value: string; period: string; onChange(code: string): void; onPeriod(p: string): void }) {
   const plans = useFetch(() => api<PublicPlan[]>('/public/plans/'), [])
   return (
     <div className="space-y-3">
@@ -30,7 +30,7 @@ function PlanPicker({ value, period, onChange, onPeriod }: { value: string; peri
           </button>
         ))}
       </div>
-      <p className="text-xs text-slate-500">Each plan includes everything in the plans before it. Your plan starts once an administrator has approved your registration and recorded your payment (or authorised a trial).
+      <p className="text-xs text-slate-500">Each plan includes everything in the plans before it. You pay securely through Stripe and your plan renews automatically.
         {plans.data?.some((p) => p.features.some((f) => f.key === 'priority_support')) && ' *Priority support is an entitlement recorded on the plan; its terms are agreed with the operator.'}</p>
     </div>
   )
@@ -45,7 +45,6 @@ export function LoginPage() {
   const [period, setPeriod] = useState('monthly')
   const [reg, setReg] = useState({ full_name: '', email: '', organization_name: '' })
   const [error, setError] = useState<string | null>(null)
-  const [done, setDone] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -54,20 +53,18 @@ export function LoginPage() {
     setBusy(true)
     try {
       if (mode === 'login') await login(u, p)
-      else { setDone((await auth.register({ ...reg, username: u, password: p, plan, billing_period: period })).detail); setBusy(false) }
+      else {
+        const r = await auth.register({ ...reg, username: u, password: p, plan, billing_period: period })
+        session.token = r.token // signed in straight away; the payment screen opens Stripe next
+        sessionStorage.setItem('payNow', '1')
+        window.location.assign('/')
+      }
     } catch (err: any) { setError(err.message); setBusy(false) }
   }
   const setR = (k: keyof typeof reg) => (e: { target: { value: string } }) => setReg({ ...reg, [k]: e.target.value })
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
-      <Card className={`w-full ${mode === 'register' && !done ? 'max-w-3xl' : 'max-w-sm'}`}>
-        {done ? (
-          <div className="space-y-3 text-center">
-            <h1 className="text-lg font-semibold">Registration received</h1>
-            <p className="text-sm text-slate-600">{done}</p>
-            <Button className="w-full" onClick={() => { setDone(null); setMode('login') }}>Back to sign in</Button>
-          </div>
-        ) : (
+      <Card className={`w-full ${mode === 'register' ? 'max-w-3xl' : 'max-w-sm'}`}>
           <form className="space-y-3" onSubmit={submit}>
             <h1 className="text-lg font-semibold">{mode === 'login' ? 'Sign in' : 'Register your business'}</h1>
             <ErrorBox error={error} />
@@ -81,8 +78,8 @@ export function LoginPage() {
               <Label text="Username"><Input value={u} onChange={(e) => setU(e.target.value)} autoComplete="username" required /></Label>
               <Label text="Password"><Input type="password" value={p} onChange={(e) => setP(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required /></Label>
             </div>
-            <Button className="w-full" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Send registration'}</Button>
-            {mode === 'register' && <p className="text-center text-xs text-slate-500">An administrator reviews every registration before you can sign in.</p>}
+            <Button className="w-full" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Register and pay'}</Button>
+            {mode === 'register' && <p className="text-center text-xs text-slate-500">Next you pay for your package on Stripe.</p>}
             <p className="text-center text-sm">
               {mode === 'login'
                 ? <>New here? <button type="button" className="font-semibold text-indigo-700 hover:underline" onClick={() => { setMode('register'); setError(null) }}>Register your business</button></>
@@ -90,7 +87,6 @@ export function LoginPage() {
             </p>
             {mode === 'login' && <p className="text-center text-xs text-slate-500">Forgot your password? Ask your administrator for a password link.</p>}
           </form>
-        )}
       </Card>
     </div>
   )

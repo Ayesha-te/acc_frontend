@@ -103,6 +103,7 @@ export function useCan() {
   const { org } = useAuth()
   return (module: string, action = 'view') => {
     if (!org) return false
+    if (org.plan_hidden?.includes(module)) return false // not in this organization's package (owners included)
     if (org.role === 'owner') return true
     if (org.permissions) return (org.permissions[module] ?? []).includes(action)
     return action === 'view' || org.role !== 'viewer'

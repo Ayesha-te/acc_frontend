@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { documents } from '../api/endpoints'
 import { useAuth, useCan } from '../features/auth/AuthContext'
 import { SubmissionBell } from '../features/submissions/shared'
@@ -42,6 +42,12 @@ const quick: [string, string][] = [
   ['/sales/new', 'Sales invoice'], ['/purchases/new', 'Purchase invoice'], ['/receipts/new', 'Receive money'],
   ['/payments/new', 'Pay a supplier'], ['/expenses/new', 'Expense'], ['/vouchers/journal/new', 'Journal entry'], ['/inventory/production/new', 'Production run'], ['/dispatch/loads/new', 'Load a van'],
 ]
+
+/** True when the organization's package does not include this page. */
+export const notInPackage = (path: string, hidden: string[] = []) =>
+  hidden.includes(moduleOf(path)) ||
+  (path.startsWith('/reports/') && hidden.includes(`report:${path.split('/')[2]}`)) ||
+  (path === '/settings/approvals' && hidden.includes('approvals'))
 
 /** The nav item (and its group) that best matches the current path: exact match first, then longest prefix. */
 function findNav(pathname: string, groups: NavGroup[]) {
@@ -286,8 +292,8 @@ export function Layout() {
   // Pages the member may view. Banking also needs an unrestricted role (bank data spans every branch).
   const groups = useMemo(() => nav
     .filter(({ group }) => group !== 'Banking' || org?.role === 'owner' || org?.role === 'admin')
-    .map((g) => ({ ...g, items: g.items.filter(([to]) => to === '/' || can(moduleOf(to), 'view')) }))
-    .filter((g) => g.items.length), [org?.role, org?.permissions]) // eslint-disable-line react-hooks/exhaustive-deps
+    .map((g) => ({ ...g, items: g.items.filter(([to]) => to === '/' || (can(moduleOf(to), 'view') && !notInPackage(to, org?.plan_hidden))) }))
+    .filter((g) => g.items.length), [org?.role, org?.permissions, org?.plan_hidden]) // eslint-disable-line react-hooks/exhaustive-deps
   const crumb = findNav(pathname, groups)
   const mainRef = useRef<HTMLElement>(null)
   useEffect(() => { setMenuOpen(false); mainRef.current?.scrollTo?.({ top: 0 }) }, [pathname]) // close the mobile menu after navigating
@@ -339,7 +345,7 @@ export function Layout() {
           {canWrite && <QuickCreate />}
           <UserMenu onShortcuts={() => setShortcuts(true)} />
         </header>
-        <main ref={mainRef} className="min-w-0 flex-1 px-4 py-5 md:px-8 md:py-6">{org && <SubscriptionBanner />}<Outlet /></main>
+        <main ref={mainRef} className="min-w-0 flex-1 px-4 py-5 md:px-8 md:py-6">{org && <SubscriptionBanner />}{notInPackage(pathname, org?.plan_hidden) ? <Navigate to="/" replace /> : <Outlet />}</main>
       </div>
 
       {palette && <CommandPalette groups={org ? groups : []} canWrite={canWrite} onClose={() => setPalette(false)} />}

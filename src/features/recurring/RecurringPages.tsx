@@ -64,6 +64,7 @@ export function RecurringPage() {
 
 type Item = { description: string; quantity: string; unit_price: string; tax_rate: string }
 export function RecurringForm() {
+  const { org } = useAuth()
   const nav = useNavigate()
   const toast = useToast()
   const rates = useTaxRates().data
@@ -81,7 +82,7 @@ export function RecurringForm() {
       <PageHeader title="New recurring profile" />
       <ErrorBox error={error} />
       <Card className="grid gap-3 sm:grid-cols-3">
-        <Label text="Creates"><Select value={side} onChange={(e) => { setSide(e.target.value as any); up({ party: '' }) }}><option value="sales">Sales invoices</option><option value="purchases">Purchase bills</option></Select></Label>
+        <Label text="Creates"><Select value={side} onChange={(e) => { setSide(e.target.value as any); up({ party: '' }) }}><option value="sales">Sales invoices</option>{!org?.plan_hidden?.includes('purchase_invoices') && <option value="purchases">Purchase bills</option>}</Select></Label>
         <Label text="Profile name"><Input value={f.name} onChange={(e) => up({ name: e.target.value })} required /></Label>
         <Label text={side === 'sales' ? 'Customer' : 'Supplier'}><PartySelect key={side} kind={side === 'sales' ? 'customer' : 'supplier'} value={f.party} onChange={(v) => up({ party: v })} /></Label>
         <Label text="Repeat every"><div className="flex gap-2"><Input type="number" min="1" value={f.interval} onChange={(e) => up({ interval: e.target.value })} required />

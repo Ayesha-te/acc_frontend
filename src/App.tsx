@@ -8,6 +8,7 @@ import { AcceptInvitePage } from './features/users/AcceptInvitePage'
 import { ResetPasswordPage } from './features/auth/ResetPasswordPage'
 import { AdminApp, PendingApproval } from './features/admin/AdminPages'
 import { SubscriptionPage } from './features/subscriptions/SubscriptionPage'
+import { PaymentRequired, PaymentReturn } from './features/subscriptions/PaymentPages'
 import { EInvoicingPage } from './features/einvoicing/EInvoicingPage'
 import { AllocationPage } from './features/submissions/AllocationPage'
 import { UsersPage } from './features/users/UsersPage'
@@ -63,10 +64,13 @@ export default function App() {
   if (window.location.pathname === '/reset-password') return <ResetPasswordPage />
   if (!authed) return <LoginPage />
   if (!ready) return <div className="p-8 text-slate-500">Loading…</div>
+  const paidSession = new URLSearchParams(window.location.search).get('session_id')
+  if (paidSession) return <PaymentReturn sessionId={paidSession} />
   const inAdmin = window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/')
   if (inAdmin) return isAdmin ? <AdminApp /> : <Navigate to="/" replace />
   if (isAdmin && !org) { window.history.replaceState(null, '', '/admin'); return <AdminApp /> } // an administrator with no organization of their own
-  if (org && ((org.approval_status && org.approval_status !== 'approved') || org.activation_pending)) return <PendingApproval org={org} />
+  if (org && org.approval_status && org.approval_status !== 'approved') return <PendingApproval org={org} />
+  if (org?.activation_pending) return <PaymentRequired key={org.id} org={org} />
   if (!org && orgList.length === 0 && !isAdmin) return <PendingApproval org={null} />
   // Sales accounts get their own small application: none of the accounting routes below exist for them.
   if (org?.role === 'sales') return <SalesPortal />
